@@ -1,3 +1,4 @@
+import {inkVertex,inkFragment,inkSurface,makePaper} from './ink.js?v=grain2';
 // Studio Duggubi · Array buffers point at the packed, self-contained glTF mesh.
 const vertex = `#version 300 es
 precision highp float;
@@ -220,12 +221,20 @@ export function makeRenderer(canvas, data){
     gl.linkProgram(shader);
     if(!gl.getProgramParameter(shader,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(shader));
     const u={};
-    for(const name of ['view','scale','color','axis','light','detail','contrast','kind','flow','eye'])
+    for(const name of ['view','scale','color','axis','light','detail','contrast','kind','flow','eye','grain','size','paper'])
       u[name]=gl.getUniformLocation(shader,name==='color'?'color[0]':name);
     return {shader,u};
   }
-  const form=program(vertex,fragment);
-  let pile,hairs;
+  let form,ink,paper,pile,hairs;
+  function printProgram(){
+    if(!ink){
+      ink=program(inkVertex,inkFragment);
+      gl.bindVertexArray(surface);
+      attribute(3,inkSurface(normals,indices,read(2,Uint8Array,4)),4);
+      paper=makePaper(gl);
+    }
+    return ink;
+  }
   const count=116000;
   function fibers(){
     pile=program(hairVertex,hairFrag);
@@ -267,7 +276,17 @@ export function makeRenderer(canvas, data){
       gl.uniform1i(u.kind,s.kind);
       for(const name of ['detail','contrast','light','flow','eye'])gl.uniform1f(u[name],s[name]??0);
     }
-    use(form,surface);
+    if(s.kind>=6){
+      use(printProgram(),surface);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_3D,paper);
+      gl.uniform1i(ink.u.paper,0);
+      gl.uniform1f(ink.u.grain,s.grain??82);
+      gl.uniform1f(ink.u.size,s.size??42);
+    }else{
+      form??=program(vertex,fragment);
+      use(form,surface);
+    }
     gl.drawElements(gl.TRIANGLES,indices.length,indices.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,0);
     if(s.kind===1&&!thumb){
       if(!hairs)fibers();

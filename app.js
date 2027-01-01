@@ -1,10 +1,15 @@
-import {makeRenderer} from './renderer.js';
+import {makeRenderer} from './renderer.js?v=grain2';
 import {attachOrbit} from './orbit.js';
 
 const $=id=>document.getElementById(id);
 const stage=$('stage'),canvas=$('sculpture'),app=$('app');
-const looks=['프리즘','플록','메탈','등고선','망점','광선'];
-const details=['굴절','섬유 길이','금속 결','선 밀도','망점 밀도','광선 수'];
+// Array indices are the public r= IDs and the renderer's kind values.
+const looks=[
+ ['프리즘','prism',0,'굴절'],['플록','flock',1,'섬유 길이'],
+ ['메탈','metal',2,'금속 결'],['등고선','contour',4,'선 밀도'],
+ ['망점','print',6,'망점 밀도'],['광선','rays',3,'광선 수'],
+ ['그레인','grain',0],['리소','riso',6],['오로라','aurora',4]
+].map(([name,file,palette,detail='입체감'],kind)=>({name,file,palette,detail,kind,mode:kind<6?'surface':'paper'}));
 const sets=[
  ['애시드','15005a','4925ff','00ff55','f5ff94'],
  ['두꺼비','001e0b','008c30','00ff3c','c8ff94'],
@@ -15,11 +20,14 @@ const sets=[
  ['체리','36001a','fe0344','ff9bb1','fff0e3'],
  ['자외선','260a3d','8634ff','ff47dc','ffddb5']
 ].map(([name,...rgb])=>({name,colors:rgb.map(x=>'#'+x)}));
-const natural=[0,1,2,4,6,3];
+const defaultColors=kind=>[...sets[looks[kind].palette].colors];
+const defaultKind=6;
+const lastLook={paper:6,surface:0};
 const home={yaw:.318,pitch:.105,zoom:1.03};
-const initial={...home,colors:[...sets[0].colors],kind:0,angle:65,light:119,contrast:64,detail:39,flow:0,eye:1,bg:'#0a0a0b',custom:false};
-let state={...initial,colors:[...initial.colors]}, spinning=false, flowing=false, render, frame=0, last=0, stopOrbit=()=>{},timer, shareFile, objectURL;
-let past=[];
+const initial={...home,colors:defaultColors(defaultKind),kind:defaultKind,angle:65,light:119,contrast:64,detail:39,grain:82,size:42,flow:0,eye:1,bg:'#0a0a0b',custom:false};
+let state, spinning=false, flowing=false, render, frame=0, last=0, stopOrbit=()=>{},timer, shareFile, objectURL;
+const past=[];
+let editing=null, panel;
 const eq=(a,b)=>a.join()==b.join();
 const toRgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 const assertHex=x=>/^#[0-9a-f]{6}$/i.test(x);
@@ -29,14 +37,30 @@ function toast(msg){
   timer=setTimeout(()=>$('notice').textContent='',2200);
 }
 function remember(){
+  editing=null;
   past.push({...state,colors:[...state.colors]});
   if(past.length>45)past.shift();
   $('back').disabled=false;
 }
 function undo(){
   if(!past.length)return;
+  const previousKind=state.kind;
+  editing=null;
   stopOrbit();spin(false);flow(false);state=past.pop();
-  refresh();schedule();
+  refresh(state.kind===previousKind?panel:looks[state.kind].mode);schedule();
+}
+function bindInput(input,apply){
+  input.addEventListener('input',()=>{
+    if(editing!==input){remember();editing=input;}
+    apply();schedule();
+  });
+  const end=()=>{if(editing===input)editing=null;};
+  input.addEventListener('change',end);
+  input.addEventListener('blur',end);
+  input.addEventListener('pointercancel',()=>{if(editing===input)undo();});
+  input.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&editing===input){e.preventDefault();undo();}
+  });
 }
 function button(parent,label,action,body){
   const b=document.createElement('button'); b.type='button';
@@ -51,21 +75,17 @@ function well(parent,name,onInput){
   i.type='color';i.setAttribute('aria-label',name);
   l.title=name;
   l.append(document.createElement('i'),i);
-  let editing=false;
-  i.addEventListener('input',()=>{
-    if(!editing){remember();editing=true;}
-    onInput(i.value);refresh();schedule();
-  });
-  const end=()=>{editing=false;};
-  i.addEventListener('change',end);i.addEventListener('blur',end);
+  bindInput(i,()=>{onInput(i.value);refresh();});
   parent.append(l);return l;
 }
-const lookButtons=looks.map((name,i)=>button($('looks'),name,()=>{
-  if(i===state.kind)return;
-  remember(); state.kind=i;
-  if(!state.custom) state.colors=[...sets[natural[i]].colors];
-  refresh();schedule();
-},'<img alt="" src="look-'+i+'.webp"><span>'+name+'</span>'));
+function selectLook(kind){
+  if(kind===state.kind){syncTabs(looks[kind].mode);return;}
+  remember();state.kind=kind;
+  if(!state.custom)state.colors=defaultColors(kind);
+  refresh(looks[kind].mode);schedule();
+}
+const lookButtons=looks.map(({name,kind,mode})=>button($(mode==='paper'?'prints':'looks'),name,
+  ()=>selectLook(kind),'<img alt="" src="look-'+kind+'.webp?v=grain2"><span>'+name+'</span>'));
 const setButtons=sets.map(({name,colors},i)=>{
   const b=button($('sets'),name,()=>{
     remember();state.custom=true;state.colors=[...colors];refresh();schedule();
@@ -82,28 +102,61 @@ const bgButtons=grounds.map(([name,c])=>{
   return b;
 });
 const bgWell=well($('backgrounds'),'배경색 직접 선택',v=>{state.bg=v;});
-const controls=[['angle','색 방향',360,'°'],['light','조명 각도',360,'°'],['detail','밀도',100,'%'],['contrast','대비',100,'%']];
-const ranges=controls.map(([key,title,max,unit])=>{
+const controls=[
+  ['angle','색 방향',360,'°'],['light','조명 각도',360,'°'],['detail','밀도',100,'%'],['contrast','대비',100,'%'],
+  ['grain','그레인',100,'%','grainControls'],['size','입자 크기',100,'%','grainControls']
+];
+const ranges=controls.map(([key,title,max,unit,parent='sliders'])=>{
   const label=document.createElement('label');
   const text=document.createElement('span'),i=document.createElement('input'),value=document.createElement('output');
   text.textContent=title;i.setAttribute('aria-label',title);i.type='range';i.min='0';i.max=String(max);i.step=1;
-  let editing=false;
-  i.addEventListener('input',()=>{
-    if(!editing){remember();editing=true;}
-    state[key]=i.valueAsNumber;
-    update(); schedule();
-  });
-  i.onchange=i.onblur=i.onpointercancel=()=>{editing=false;};
-  label.append(text,i,value);$('sliders').appendChild(label);
+  i.name=key;
+  bindInput(i,()=>{state[key]=i.valueAsNumber;update();});
+  label.append(text,i,value);$(parent).appendChild(label);
   function update(){
-    if(key==='detail'){text.textContent=details[state.kind];i.setAttribute('aria-label',text.textContent);}
+    if(key==='detail'){text.textContent=looks[state.kind].detail;i.setAttribute('aria-label',text.textContent);}
     const v=state[key];i.value=v;
     value.textContent=v+unit;i.style.setProperty('--fill',100*v/max+'%');
     i.setAttribute('aria-valuetext',v+unit);
   }
   return update;
 });
-function refresh(){
+const tabs=[...$('tabs').querySelectorAll('button[aria-controls]')];
+const modes=[...$('modes').querySelectorAll('button[aria-controls]')];
+const target=b=>b.getAttribute('aria-controls');
+function syncTabs(next){
+  const mode=looks[state.kind].mode, edit=$('edit'), focus=document.activeElement;
+  const previous=panel;
+  panel=next??(edit.dataset.mode===mode&&panel?panel:mode);
+  lastLook[mode]=state.kind;
+  edit.dataset.mode=mode;
+  modes.forEach(b=>setActive(b,target(b)===mode));
+  tabs.forEach(b=>{
+    const id=target(b),selected=id===panel;
+    setActive(b,selected);
+    $(id).classList.toggle('current',selected);
+  });
+  if(panel!==previous)$('fields').scrollTop=0;
+  if((focus===$('back')&&!past.length)||
+     (panel!==previous&&$('fields').contains(focus)&&!focus.getClientRects().length)){
+    [...tabs,...modes].find(b=>b.getAttribute('aria-pressed')==='true'&&b.getClientRects().length)?.focus();
+  }
+}
+for(const group of [tabs,modes])group.forEach((b,i)=>{
+  b.onclick=()=>{
+    const id=target(b);
+    if(id==='paper'||id==='surface')selectLook(lastLook[id]);
+    else syncTabs(id);
+  };
+  b.onkeydown=e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();
+    const next=group[(i+(e.key==='ArrowLeft'?-1:1)+group.length)%group.length];
+    next.focus();next.click();
+  };
+});
+function refresh(next){
+  syncTabs(next);
   lookButtons.forEach((b,i)=>setActive(b,state.kind===i));
   setButtons.forEach((b,i)=>setActive(b,eq(sets[i].colors,state.colors)));
   stops.forEach((l,i)=>{l.firstChild.style.background=state.colors[i];l.lastChild.value=state.colors[i];});
@@ -124,31 +177,26 @@ function refresh(){
   stage.style.background=valid?state.bg:'conic-gradient(#282829 25%,#171718 0 50%,#282829 0 75%,#171718 0) center / 26px 26px';
   ranges.forEach(update=>update());$('back').disabled=!past.length;
 }
-const tabs=[...$('tabs').children];
-tabs.forEach(b=>b.onclick=()=>{
-  tabs.forEach(tab=>{
-    setActive(tab,tab===b);
-    $(tab.getAttribute('aria-controls')).classList.toggle('current',tab===b);
-  });
-  $('fields').scrollTop=0;
-});
 $('autoColor').onclick=()=>{
   remember();state.custom=!state.custom;
-  if(!state.custom)state.colors=[...sets[natural[state.kind]].colors];
+  if(!state.custom)state.colors=defaultColors(state.kind);
   toast(state.custom?'렌더를 바꿔도 이 색을 유지해요.':'렌더마다 기본색을 적용해요.');
   refresh();schedule();
 };
 $('flip').onclick=()=>{remember();state.custom=true;state.colors.reverse();refresh();schedule();};
 $('random').onclick=()=>{
   remember();
-  state.kind=(state.kind+1+Math.floor(Math.random()*(looks.length-1)))%looks.length;
+  const mode=looks[state.kind].mode;
+  const candidates=looks.filter(look=>look.mode===mode&&look.kind!==state.kind);
+  state.kind=candidates[Math.floor(Math.random()*candidates.length)].kind;
+  if(mode==='paper')state.grain=60+Math.floor(Math.random()*41);
   const i=sets.findIndex(s=>eq(state.colors,s.colors));
   state.colors=[...sets[(i+1+Math.floor(Math.random()*(sets.length-1)))%sets.length].colors];
   state.custom=true;
   state.angle=Math.round(Math.random()*360);state.detail=18+Math.round(Math.random()*58);
   state.light=35+Math.round(Math.random()*115);
   state.contrast=38+Math.round(Math.random()*53);
-  refresh();schedule();
+  refresh(mode);schedule();
 };
 $('back').onclick=undo;
 function spin(value){
@@ -172,7 +220,7 @@ $('full').onclick=()=>{
   schedule();
 };
 window.addEventListener('keydown',e=>{
-  if($('export').open)return;
+  if(e.defaultPrevented||e.isComposing||$('export').open)return;
   if(e.key==='Escape'&&app.classList.contains('focus'))$('full').click();
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&past.length){e.preventDefault();undo();}
 });
@@ -203,21 +251,23 @@ function permalink(){
   h.set('r',state.kind);
   h.set('colors',state.colors.map(x=>x.slice(1)).join('-'));
   h.set('bg',state.bg.replace('#',''));
-  for(const k of ['angle','light','detail','contrast','yaw','pitch','zoom','flow'])h.set(k,+state[k].toFixed(4));
+  for(const [key] of controls)h.set(key,state[key]);
+  for(const k of ['yaw','pitch','zoom','flow'])h.set(k,+state[k].toFixed(4));
   h.set('lock',state.custom?1:0);
   return location.origin+location.pathname+'#'+h.toString();
 }
 function restore(){
+  state={...initial,colors:[...initial.colors]};
   const h=new URLSearchParams(location.hash.slice(1));
   if(!h.has('r'))return;
   const read=(key,lo,hi,def)=>{
-    const v=Number(h.get(key));
-    return h.has(key)&&isFinite(v)&&v>=lo&&v<=hi?v:def;
+    const raw=h.get(key),v=Number(raw);
+    return raw?.trim()&&Number.isFinite(v)&&v>=lo&&v<=hi?v:def;
   };
-  state.kind=Math.round(read('r',0,5,0));
+  state.kind=Math.round(read('r',0,looks.length-1,defaultKind));
   state.custom=h.get('lock')==='1';
-  const colors=(h.get('colors')||'').split('-').map(x=>'#'+x);
-  if(colors.length===4&&colors.every(assertHex))state.colors=colors;
+  const colors=(h.get('colors')||'').toLowerCase().split('-').map(x=>'#'+x);
+  state.colors=colors.length===4&&colors.every(assertHex)?colors:defaultColors(state.kind);
   const ground=h.get('bg');
   if(ground==='clear')state.bg=ground;
   else if(assertHex('#'+ground))state.bg='#'+ground;
@@ -232,13 +282,17 @@ $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(url);toast('이 각도와 색을 담은 링크를 복사했어요.');}
   catch{window.prompt('이 링크를 복사하세요.',url);}
 };
-window.addEventListener('hashchange',()=>{stopOrbit();spin(false);flow(false);state={...initial,colors:[...initial.colors]};restore();refresh();schedule();});
+window.addEventListener('hashchange',()=>{
+  stopOrbit();spin(false);flow(false);
+  editing=null;past.length=0;
+  restore();refresh(looks[state.kind].mode);schedule();
+});
 $('save').onclick=()=>{
   if(!render)return;
   stopOrbit();spin(false);flow(false);toast('');
   $('save').disabled=true;
   const dimension=2160;
-  const fileName='duggubi-'+['prism','flock','metal','contour','print','rays'][state.kind]+'.png';
+  const fileName='duggubi-'+looks[state.kind].file+'.png';
   try{
     render(state,dimension,dimension,state.bg==='clear');
     canvas.toBlob(blob=>{

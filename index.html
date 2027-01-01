@@ -6,15 +6,16 @@
 <meta name="theme-color" content="#0a0a0b">
 <meta name="robots" content="noindex,nofollow">
 <title>두꺼비 3D · STUDIO DUGGUBI</title>
-<meta name="description" content="두꺼비 심볼을 입체로 돌려보며 빛과 색, 표면의 무늬를 직접 조합하고 이미지로 저장해 보세요.">
+<meta name="description" content="두꺼비 심볼에 그레인, 리소, 오로라 그라데이션을 입혀 보세요. 2.5D와 3D를 오가며 입자와 색을 조절하고 PNG로 저장할 수 있어요.">
 <meta property="og:title" content="두꺼비 3D · STUDIO DUGGUBI">
-<meta property="og:description" content="두꺼비 한 마리, 여섯 가지 렌더. 원하는 빛과 색을 입혀 보세요.">
-<meta property="og:image" content="https://studioduggubi.github.io/duggubi-3d/preview.jpg">
+<meta property="og:description" content="두꺼비 한 마리, 아홉 가지 렌더. 그레인과 그라데이션을 직접 조절해 보세요.">
+<meta property="og:image" content="https://studioduggubi.github.io/duggubi-3d/preview.jpg?v=grain2">
 <meta property="og:url" content="https://studioduggubi.github.io/duggubi-3d/">
 <meta property="og:type" content="website">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<link rel="modulepreload" href="renderer.js">
+<link rel="stylesheet" href="style.css?v=grain2">
+<link rel="modulepreload" href="renderer.js?v=grain2">
+<link rel="modulepreload" href="ink.js?v=grain2">
 <link rel="modulepreload" href="orbit.js">
 </head>
 <body>
@@ -28,7 +29,7 @@
   </header>
   <section id="stage" aria-label="3D 미리보기">
     <div id="space">
-      <img id="poster" alt="스튜디오 두꺼비 입체 심볼" src="preview.jpg">
+      <img id="poster" alt="스튜디오 두꺼비 심볼" src="preview.jpg?v=grain2">
       <canvas id="sculpture" tabindex="0" aria-label="두꺼비 3D 회전과 확대" aria-describedby="instructions" aria-busy="true"></canvas>
       <span class="sr" id="instructions">드래그 또는 방향키로 회전, 두 손가락 또는 더하기와 빼기 키로 확대와 축소, 두 번 탭 또는 Home 키로 시점 복원</span>
       <div id="loading" role="status">두꺼비 불러오는 중</div>
@@ -41,10 +42,15 @@
       <button id="full" class="icon" aria-label="크게 보기" title="크게 보기" aria-pressed="false"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path class="start" d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/><path class="stop" d="M9 4v5H4m16 0h-5V4m0 16v-5h5m-16 0h5v5"/></svg></button>
     </div>
   </section>
-  <aside id="edit" aria-label="두꺼비 편집">
+  <aside id="edit" data-mode="paper" aria-label="두꺼비 편집">
     <div class="switch">
+      <div id="modes" role="group" aria-label="렌더 방식">
+        <button aria-pressed="true" aria-controls="paper">2.5D</button>
+        <button aria-pressed="false" aria-controls="surface">3D</button>
+      </div>
       <div id="tabs" role="group" aria-label="편집 메뉴">
-        <button aria-pressed="true" aria-controls="surface">렌더</button>
+        <button aria-pressed="true" aria-controls="paper">2.5D</button>
+        <button aria-pressed="false" aria-controls="surface">3D</button>
         <button aria-pressed="false" aria-controls="palette">컬러</button>
         <button aria-pressed="false" aria-controls="adjust">조정</button>
       </div>
@@ -52,7 +58,11 @@
       <button id="random" title="다른 조합"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h2c6 0 8 12 14 12h2M3 18h2c2 0 3.8-1.4 5.1-3.3m3.8-5.4C15.3 7.3 17 6 19 6h2M18 3l3 3-3 3m0 6 3 3-3 3"/></svg>랜덤</button>
     </div>
     <div id="fields">
-      <section id="surface" class="current"><h2>렌더</h2><div id="looks" role="group" aria-label="렌더 방식"></div></section>
+      <section id="paper" class="current" aria-label="2.5D">
+        <div id="prints" role="group" aria-label="2.5D 스타일"></div>
+        <div id="grainControls"></div>
+      </section>
+      <section id="surface" aria-label="3D"><div id="looks" role="group" aria-label="3D 스타일"></div></section>
       <section id="palette">
         <h2>컬러</h2>
         <div id="sets" role="group" aria-label="팔레트"></div>
@@ -68,10 +78,10 @@
 </main>
 <dialog id="export">
   <div class="exportTitle"><h2>PNG 저장</h2><button id="close" class="icon" aria-label="닫기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
-  <img id="result" src="preview.jpg" alt="저장할 두꺼비 이미지">
+  <img id="result" src="preview.jpg?v=grain2" alt="저장할 두꺼비 이미지">
   <p id="note">이미지를 길게 눌러 사진에 저장할 수 있어요.</p>
   <div class="exports"><a id="download" download="duggubi.png">다운로드</a><button id="share">공유하기</button></div>
 </dialog>
 <noscript>두꺼비 3D를 편집하려면 JavaScript를 켜 주세요.</noscript>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=grain2"></script>
 </body></html>
