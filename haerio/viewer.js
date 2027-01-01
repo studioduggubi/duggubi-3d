@@ -809,19 +809,19 @@ function animateLight(time){
  request()
 }
 function stopMotion(){
- lamp=false;
+ lamp=false;glide=null;
  if(job){st.f=opening()?Math.round(st.f*steps().length)/steps().length:st.f;job=null}
  request()
 }
 
 function defaultCamera(){
- st.zoom=1;st.dx=st.dy=0;lockedCamera=false;viewName='home';
+ glide=null;st.zoom=1;st.dx=st.dy=0;lockedCamera=false;viewName='home';
  let v=opening()?[15,37]:st.mode==='shell'?[18,46]:st.mode==='all'&&st.level===5?[-74,14]:st.mode==='all'&&st.level===3?[13,16]:st.mode==='all'?(st.level===0?(st.f>.3?[13,18]:[23,29]):[14,55]):st.mode==='stand'?[16,41]:st.mode==='wall'?(st.wall==='four'?[15,49]:[26,34]):[33,39];
  st.az=D*v[0];st.el=D*v[1]
 }
 function request(){if(!dirty){dirty=true;requestAnimationFrame(clock)}}
 function clock(time){
- dirty=false;animateLight(time);continueTurn(time);
+ dirty=false;animateLight(time);continueTurn(time);coast(time);
  let done=false;
  if(job){
   if(job.start==null)job.start=time;
@@ -930,7 +930,11 @@ const viewButtons=$$('.views button'),arrows=$$('[data-orbit]'),viewPanel=$('.pa
 const axes={west:[-1,0],east:[1,0],up:[0,1],down:[0,-1]};
 const keyTurns={ArrowLeft:'west',ArrowRight:'east',ArrowUp:'up',ArrowDown:'down'};
 const faceViews={front:[0,0],back:[PI,0],leftEnd:[-Q,0],end:[Q,0],top:[0,Q],under:[0,-Q]};
-let hold=null,blockedClick=null,muted=[],oldScroll=0;
+let hold=null,blockedClick=null,muted=[],oldScroll=0,glide=null;
+const tilt=$('[data-tilt]');
+if(tilt)tilt.oninput=()=>{
+ glide=null;lockView();st.el=Number(tilt.value)*D;request()
+};
 function setAttributeIfChanged(e,k,v){
  if(e&&e.getAttribute(k)!==String(v))e.setAttribute(k,String(v))
 }
@@ -938,6 +942,15 @@ function atLimit(dir){
  return (dir==='up'&&viewElevation()>=Q-1e-6)||(dir==='down'&&viewElevation()<=-Q+1e-6)
 }
 function markCamera(){
+ if(tilt){
+  const deg=Math.round(viewElevation()/D);
+  if(tilt.value!==String(deg))tilt.value=String(deg);
+  if(tilt.dataset.degree!==String(deg)){
+   tilt.dataset.degree=deg;tilt.style.setProperty('--fill',(deg+90)/1.8+'%');
+   tilt.setAttribute('aria-valuetext',deg===0?'정면 높이':(deg>0?'위쪽 ':'아래쪽 ')+Math.abs(deg)+'도');
+   setText('[data-tilt-deg]',deg+'°')
+  }
+ }
  for(const b of viewButtons)setAttributeIfChanged(b,'aria-pressed',b.dataset.do===viewName);
  for(const b of arrows)setAttributeIfChanged(b,'aria-disabled',atLimit(b.dataset.orbit));
  setAttributeIfChanged($('[data-do="fit"]'),'aria-label',Math.round(st.zoom*100)+'%, 기본 배율로 맞추기');
@@ -948,6 +961,7 @@ function rotateBy(x,y){
  lockView();st.az=(st.az+x)%(2*PI);st.el=cl(st.el+y,-Q,Q);request()
 }
 function turnView(dir,amount){
+ glide=null;
  if(atLimit(dir))return;
  const [x,y]=axes[dir];rotateBy(x*amount*D,y*amount*D)
 }
@@ -1010,6 +1024,7 @@ function setViewing(active){
  sizeButton.focus({preventScroll:true});request()
 }
 function action(act){
+ glide=null;
  if(act==='focusView'){setViewing(!viewing);return}
  if(act==='fit'){st.dx=st.dy=0;st.zoom=1;request();return}
  if(Object.hasOwn(faceViews,act)){
@@ -1040,7 +1055,7 @@ function action(act){
  if(act==='save'){
   const c=document.createElement('canvas');c.width=canvas.width;c.height=canvas.height;let q=c.getContext('2d');
   q.fillStyle='#f3f2ee';q.fillRect(0,0,c.width,c.height);q.drawImage(canvas,0,0);q.drawImage(overlay,0,0);
-  let a=document.createElement('a');a.download='HAERIO_A45_'+st.tone+'_'+st.cooling+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
+  let a=document.createElement('a');a.download='HAERIO_A46_'+st.tone+'_'+st.cooling+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
  }
  request();snapshot()
 }
@@ -1062,58 +1077,133 @@ $('[data-scrub]').onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault()
 $('[data-light]').oninput=manualLight;
 media.addEventListener('change',stopMotion);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMotion();else request()});
 range.oninput=()=>{job=null;st.f=+range.value/100;request()};range.onchange=snapshot;
-const pointers=new Map(),distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
 function point(e){const r=stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
-let origin=null,paired=false;
+const contacts=new Map();
+let inputKind='',startPoint=null,pinched=false,lastSample=0,vx=0,vy=0;
 function clearGestures(){
- pointers.clear();origin=null;paired=false;canvas.style.cursor='grab'
+ contacts.clear();inputKind='';startPoint=null;pinched=false;vx=vy=0;
+ canvas.style.cursor='grab';host.classList.remove('model-touch')
 }
-// Only claim gestures that start on the 3D model. Keep page and guide scrolling native.
-for(const type of ['touchstart','touchmove','gesturestart','gesturechange']){
+function stopInput(){endHold();glide=null;clearGestures()}
+function begin(id,p,e,isFinger){
+ const interrupted=!!glide;
+ glide=null;endHold();
+ if(contacts.size){
+  pinched=true;startPoint=null;vx=vy=0
+ }else{
+  const allowTap=!interrupted&&!viewing&&!job&&!e.shiftKey&&(isFinger||e.button===0);
+  startPoint={...p,at:e.timeStamp,limit:isFinger?4:3,allowTap};
+  lastSample=e.timeStamp;vx=vy=0;pinched=false;
+  if(isFinger)host.classList.add('model-touch');
+  canvas.style.cursor='grabbing'
+ }
+ contacts.set(id,p)
+}
+function drag(id,q,e,isFinger){
+ const p=contacts.get(id);if(!p)return;
+ if(startPoint&&distance(q,startPoint)<=startPoint.limit)return;
+ startPoint=null;contacts.set(id,q);
+ const dx=q.x-p.x,dy=q.y-p.y;
+ if(!dx&&!dy)return;
+ if(pinched){
+  // Once two fingers have been down, the last one cannot accidentally rotate or tap.
+  if(contacts.size!==2)return;
+  const other=[...contacts.entries()].find(entry=>entry[0]!==id)[1];
+  pinch(p,other,q,other)
+ }else if(!isFinger&&(e.shiftKey||e.buttons===2)){
+  st.dx+=dx;st.dy+=dy;request()
+ }else{
+  const precision=Math.sqrt(Math.max(1,st.zoom));
+  const yaw=-dx*(isFinger?cl(3.6/rectW,.006,.012):.009)/precision;
+  const pitch=dy*(isFinger?.008:.009)/precision;
+  rotateBy(yaw,pitch);
+  // Track only recent motion. Holding still before letting go gives a precise stop.
+  const dt=cl(e.timeStamp-lastSample,8,96),weight=1-Math.exp(-dt/21);
+  vx+=weight*(yaw/dt-vx);vy+=weight*(pitch/dt-vy);lastSample=e.timeStamp
+ }
+}
+function pinch(a,b,c,d){
+ const before=distance(a,b),after=distance(c,d);
+ if(before<8||after<8)return;
+ zoom(after/before,(a.x+b.x)/2,(a.y+b.y)/2);
+ if(st.zoom>1){st.dx+=(c.x+d.x-a.x-b.x)/2;st.dy+=(c.y+d.y-a.y-b.y)/2}
+ request()
+}
+function finish(id,p,e,isFinger,cancelled){
+ if(!contacts.delete(id))return;
+ if(!cancelled&&!pinched&&!contacts.size){
+  if(startPoint){
+   const o=startPoint;
+   if(o.allowTap&&!job&&opening()&&!viewing&&cbounds&&e.timeStamp-o.at<400&&distance(p,o)<=o.limit
+      &&o.x>=cbounds[0]&&o.x<=cbounds[2]&&o.y>=cbounds[1]&&o.y<=cbounds[3])advance(1)
+  }else if(isFinger&&!media.matches&&e.timeStamp-lastSample<65&&Math.hypot(vx,vy)>.0025){
+   // A short flick coasts a little, with much less travel about the vertical limits.
+   glide={at:performance.now(),x:cl(vx*79,-.78,.78),y:cl(vy*38,-.19,.19),progress:0};request()
+  }
+ }
+ if(!contacts.size){clearGestures();snapshot()}
+}
+function coast(time){
+ if(!glide)return;
+ const t=cl((time-glide.at)/300),progress=1-(1-t)**4;
+ const step=progress-glide.progress;
+ glide.progress=progress;rotateBy(glide.x*step,glide.y*step);
+ if(t>=1)glide=null
+}
+// Touch identifiers stay tied to the canvas even when an embedded browser drops
+// pointer capture. If both event streams fire, only Touch Events drive fingers.
+function onTouch(e){
+ if(e.cancelable)e.preventDefault();
+ if(e.type==='touchcancel'){stopInput();return}
+ if(e.type==='touchstart'){
+  // The same finger may already have stopped a flick on pointerdown.
+  const stopped=inputKind==='pointer'&&startPoint?.allowTap===false;
+  if(inputKind!=='touch')clearGestures();
+  inputKind='touch';
+  for(const t of e.changedTouches)begin(t.identifier,point(t),e,true);
+  if(stopped&&startPoint)startPoint.allowTap=false;
+  return
+ }
+ if(inputKind!=='touch')return;
+ if(e.type==='touchend'){
+  for(const t of e.changedTouches)finish(t.identifier,point(t),e,true,false);
+  if(!e.targetTouches.length)clearGestures();
+  return
+ }
+ if(pinched&&e.targetTouches.length===2){
+  const [a,b]=e.targetTouches,oldA=contacts.get(a.identifier),oldB=contacts.get(b.identifier);
+  const u=point(a),v=point(b);
+  if(oldA&&oldB)pinch(oldA,oldB,u,v);
+  contacts.set(a.identifier,u);contacts.set(b.identifier,v)
+ }else if(!pinched){
+  for(const t of e.changedTouches)drag(t.identifier,point(t),e,true)
+ }
+}
+for(const type of ['touchstart','touchmove','touchend','touchcancel']){
+ canvas.addEventListener(type,onTouch,{passive:false,capture:true})
+}
+for(const type of ['gesturestart','gesturechange']){
  canvas.addEventListener(type,e=>{if(e.cancelable)e.preventDefault()},{passive:false})
 }
+// Mouse, stylus, and browsers that expose pointer input only.
 canvas.onpointerdown=e=>{
- if(e.pointerType==='mouse'&&e.button!==0&&e.button!==2)return;
- endHold();
- const p=point(e);
- canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,p);
- if(pointers.size>1){paired=true;origin=null}
- else origin={...p,start:e.timeStamp,radius:e.pointerType==='touch'?6:3,canTap:e.button===0&&!viewing&&!e.shiftKey&&!job};
- canvas.style.cursor='grabbing'
+ if(inputKind==='touch'||(e.pointerType==='mouse'&&e.button!==0&&e.button!==2))return;
+ inputKind='pointer';begin(e.pointerId,point(e),e,e.pointerType==='touch');
+ if(e.pointerType!=='touch'&&canvas.setPointerCapture){
+  try{canvas.setPointerCapture(e.pointerId)}catch{/* A cancelled contact may already be gone. */}
+ }
 };
 canvas.onpointermove=e=>{
- const p=pointers.get(e.pointerId);if(!p)return;
- const q=point(e);
- if(origin&&distance(q,origin)<=origin.radius)return;
- origin=null;
- const x=q.x-p.x,y=q.y-p.y;
- if(!x&&!y)return;
- pointers.set(e.pointerId,q);
- if(paired){
-  // Do not start a one-finger orbit with the last finger of a pinch.
-  if(pointers.size!==2)return;
-  const r=[...pointers.entries()].find(t=>t[0]!==e.pointerId)[1];
-  const before=distance(p,r),after=distance(q,r);
-  if(before<8||after<8)return;
-  zoom(after/before,(r.x+p.x)/2,(r.y+p.y)/2);
-  if(st.zoom>1){st.dx+=x/2;st.dy+=y/2}
- }else if(e.shiftKey||e.buttons===2){st.dx+=x;st.dy+=y}
- else{
-  // A longer stroke is more precise when inspecting enlarged artwork.
-  const speed=(e.pointerType==='touch'?.008:.009)/Math.sqrt(Math.max(1,st.zoom));
-  rotateBy(-x*speed,y*speed)
- }
- request()
+ if(inputKind==='pointer'&&contacts.has(e.pointerId))drag(e.pointerId,point(e),e,e.pointerType==='touch')
 };
 canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>{
- if(!pointers.delete(e.pointerId))return;
- if(e.type==='pointerup'&&origin?.canTap&&!paired&&!job&&opening()&&!viewing&&cbounds
-    &&e.timeStamp-origin.start<450&&distance(point(e),origin)<=origin.radius
-    &&origin.x>=cbounds[0]&&origin.x<=cbounds[2]&&origin.y>=cbounds[1]&&origin.y<=cbounds[3])advance(1);
- origin=null;
- if(!pointers.size){clearGestures();snapshot()}
+ if(inputKind==='pointer')finish(e.pointerId,point(e),e,e.pointerType==='touch',e.type!=='pointerup')
 };
-function stopInput(){endHold();clearGestures()}
+function interruptGlide(e){if(!stage.contains(e.target))glide=null}
+host.addEventListener('pointerdown',interruptGlide,true);
+host.addEventListener('touchstart',interruptGlide,{capture:true,passive:true});
+host.addEventListener('keydown',()=>{glide=null},true);
 window.addEventListener('blur',stopInput);
 window.addEventListener('pagehide',stopInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopInput()});
@@ -1121,7 +1211,7 @@ canvas.oncontextmenu=e=>e.preventDefault();canvas.ondblclick=()=>{if(!opening())
 let later;
 canvas.addEventListener('wheel',e=>{
  if(mini&&!e.ctrlKey&&!e.metaKey&&!e.altKey)return;
- e.preventDefault();let q=point(e);zoom(Math.exp(-cl(e.deltaY*(e.ctrlKey?.012:.002),-.6,.6)),q.x,q.y);
+ glide=null;e.preventDefault();let q=point(e);zoom(Math.exp(-cl(e.deltaY*(e.ctrlKey?.012:.002),-.6,.6)),q.x,q.y);
  request();clearTimeout(later);later=setTimeout(snapshot,300)
 },{passive:false});
 host.addEventListener('keydown',e=>{
