@@ -34,7 +34,7 @@ function openTitle(){
 function unbox(){
  const n=st.n,h=104-17*n,t=st.f*(7+n);
  shell(I,false);base(I);sides(I,1);partition(I);
- box(I,-94,0,18.5,524,160,1,0xd6ded5,{line:0x91a498});
+ absorbentPad(M(I,-94,0,0));
  function lift(i,draw,vertical=1){
   if(t>=i+1-1e-6)return;
   const f=cl(t-i);
@@ -317,6 +317,10 @@ function tray(m,id,f,detail=false){
  }
  if(detail)tag(m,-53,22,.5,id+(lower?'  아래 칸':'  윗칸'),-1)
 }
+function absorbentPad(m){
+ // The pad stays in the box when the lower ice pack lifts away.
+ box(m,0,0,18.5,524,160,1,P.pap)
+}
 function ice(m){
  piece(M(m,0,0,12.5),CAD.ox,2,P.ice,{side:0x599aa9,line:0x69afba});
  piece(M(m,0,0,12.5),CAD.ix,25,P.sea,{under:P.ice,side:0x78bcc7,line:0x639ead});
@@ -356,7 +360,7 @@ function assembly(){
    return
  }
  let under=lift(284,-94);
- box(under,0,0,18.5,524,160,1,0xd6ded5,{line:0x91a498});
+ absorbentPad(under);
  ice(M(under,0,0,19));
  if(p>.35||k===3)tag(under,-155,0,44,'하부 아이스팩',-1);
  if(k===3)return;
@@ -852,7 +856,7 @@ function action(act){
  if(act==='save'){
   const c=document.createElement('canvas');c.width=canvas.width;c.height=canvas.height;let q=c.getContext('2d');
   q.fillStyle='#f3f2ee';q.fillRect(0,0,c.width,c.height);q.drawImage(canvas,0,0);q.drawImage(overlay,0,0);
-  let a=document.createElement('a');a.download='HAERIO_A41_'+st.tone+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
+  let a=document.createElement('a');a.download='HAERIO_A42_'+st.tone+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
  }
  request();snapshot()
 }
