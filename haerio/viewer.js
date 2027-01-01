@@ -20,7 +20,7 @@ const kg=['R1','R2','R3','R4'],signs=[-1,1],faces=[],lines=[],labels=[],cache=ne
 let st={casing:'upper',mode:'unbox',tone:'indigo',light:42,foil:true,wall:'four',tray:'T1',n:4,level:0,f:0,labels:true,crease:true,reinforce:true,az:15*D,el:37*D,zoom:1,dx:0,dy:0};
 let dirty=false,job=null,rectW=0,rectH=0,ratio=1,scale=1,ox=0,oy=0,U,V,N,cbounds;
 const opening=()=>st.mode==='unbox';
-st.cooling='stock';
+st.cooling='long';
 const isStock=()=>st.cooling==='stock';
 const perLayer=()=>isStock()?2:1;
 const packSize=()=>isStock()?'220 × 150':'520 × 150';
@@ -747,15 +747,15 @@ function syncCooling(){
  if(!guide||currentGuide===key)return;
  currentGuide=key;
  const count=perLayer();
- setText('[data-pack-summary]',iceName()+' 위 '+count+'개 + 아래 '+count+'개');
- setText('[data-pack-title]','장어 칸 위아래에 '+count+'개씩');
- setText('[data-pack-why]',isStock()?'주문 제작 없이 한 규격으로 맞추는 안이에요. 양끝과 가운데에 턱을 둬 팩이 덜 움직여요.':'위아래에 같은 길이의 팩을 한 개씩 놓아요. 이 길이는 주문 제작 여부를 확인해야 해요.');
- setText('[data-pack-gap]','장어 '+st.n+'팩 기준  ·  받침과 하부 팩 사이 약 '+gap()+' mm');
+ setText('[data-pack-summary]',(isStock()?'2안':'1안')+' · '+iceName()+' 위 '+count+'개 + 아래 '+count+'개');
+ setText('[data-pack-title]','장어 칸 위아래에 '+iceName()+' '+count+'개씩');
+ setText('[data-pack-why]',isStock()?'별도 제작 없이 같은 규격의 기성팩 두 개를 나란히 놓아요. 양끝과 가운데에 턱을 두어 쏠림을 줄여요.':'장어 칸 길이에 맞춰 아이스팩을 새로 제작하는 안이에요. 기성팩을 쓰면 2안처럼 위아래에 2개씩 넣을 수 있어요.');
+ setText('[data-pack-gap]','장어 '+st.n+'팩  ·  받침 아래 여유 약 '+gap()+'\u00a0mm');
  $('[data-cool-stock]').style.display=isStock()?'':'none';
  $('[data-cool-long]').style.display=isStock()?'none':'';
 }
 function stepHint(i){
- if(i===1)return isStock()?'두 팩 사이와 양끝에 고정턱이 있어요.':'장어 칸 길이에 맞춘 긴 팩이에요.';
+ if(i===1)return isStock()?'두 팩 사이와 양끝에 고정턱이 있어요.':'장어 칸 길이에 맞춰 주문 제작하는 팩이에요.';
  if(i===2)return '구멍이 뚫린 단열판 위에 팩을 놓아요.';
  if(i===5+st.n)return '받침 아래 여유는 약 '+gap()+' mm예요.';
  if(i===6+st.n)return '위와 같은 규격의 팩을 '+perLayer()+'개 깔아요.';
@@ -849,7 +849,7 @@ function note(){
  if(st.mode==='shell')return [st.casing==='upper'?'뚜껑':'하부 겉상자','788 × 236 × 88 mm','판 5장을 각각 재단해 맞붙여요. 판 사이 간격은 설명용이에요.'];
  if(all&&st.level===5)return ['장어 칸 단면','상단 여유 8 mm   ·   하단 여유 약 '+gap()+' mm','장어를 가로질러 자른 단면  ·  아이스팩 두께는 25 mm로 가정했어요.'];
  if(all){
-  return [['선물 상자','외경  788 × 236 × 176 mm','장어 칸 위아래에 같은 아이스팩을 '+perLayer()+'개씩 넣어요.'],['장어와 곁들임','진공팩  550 × 170 mm','장어는 왼쪽에 포개고, 곁들임은 오른쪽 두 칸에 담아요.'],['장어 받침','R'+n+'   ·   558 × 194 × '+(104-17*n)+' mm','받침과 하부 아이스팩 사이 약 '+gap()+' mm  ·  동결 두께 25 mm 가정'],['바닥 구조',iceAt('하부')+'  ·  '+packSize()+' mm','위에서부터 아이스팩, 흡수패드, 방수 필름, 방습판, 스티로폼 15 mm, 겉상자 순서예요.'],['단열 몸통','내경  748 × 196 × 112 mm','네 벽과 바닥에 15 mm 스티로폼을 넣어요.']][st.level]
+  return [['선물 상자','외경  788 × 236 × 176 mm','장어 칸 위아래에 같은 아이스팩을 '+perLayer()+'개씩 넣어요.'],['장어와 곁들임','진공팩  550 × 170 mm','장어는 왼쪽에 포개고, 곁들임은 오른쪽 두 칸에 담아요.'],['장어 받침','R'+n+'   ·   558 × 194 × '+(104-17*n)+' mm','받침과 하부 아이스팩 사이 약 '+gap()+' mm  ·  동결 두께 25 mm 가정'],['바닥 구조',iceAt('하부')+'  ·  '+packSize()+' mm','위에서부터 아이스팩, 흡수패드, 방수 필름, 방습판, 스티로폼 15\u00a0mm, 겉상자 순서예요.'],['단열 몸통','내경  748 × 196 × 112 mm','네 벽과 바닥에 15 mm 스티로폼을 넣어요.']][st.level]
  }
  if(st.mode==='wall'){
   id=st.wall;let b=id==='four';let t=b?tim(f,0,.71):f;
@@ -950,7 +950,7 @@ function action(act){
  if(act==='save'){
   const c=document.createElement('canvas');c.width=canvas.width;c.height=canvas.height;let q=c.getContext('2d');
   q.fillStyle='#f3f2ee';q.fillRect(0,0,c.width,c.height);q.drawImage(canvas,0,0);q.drawImage(overlay,0,0);
-  let a=document.createElement('a');a.download='HAERIO_A43_'+st.tone+'_'+st.cooling+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
+  let a=document.createElement('a');a.download='HAERIO_A44_'+st.tone+'_'+st.cooling+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
  }
  request();snapshot()
 }
