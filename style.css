@@ -31,6 +31,7 @@ h1{flex:1;min-width:0}h1 img{width:min(100%,213px);height:auto;display:block}
 .tools button{padding:0 10px;color:var(--fore,var(--label))}
 .tools .gap{flex:1}
 .tools button[aria-pressed=true]{color:var(--active,var(--green))}
+#animate[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px}
 #play svg{width:17px;height:17px}
 button[aria-pressed=false] .stop,button[aria-pressed=true] .start{display:none}
 .tools #play .stop{stroke-width:3.8}
@@ -105,6 +106,7 @@ dialog::backdrop{background:var(--backdrop)}
  #save{padding:0 12px;font-size:13px;gap:5px}
  #save svg{width:17px;height:17px}
  .tools{padding:0 8px 5px}
+ #app.focus .tools{padding-bottom:max(5px,env(safe-area-inset-bottom))}
  .tools button{font-size:13px}
  aside{border:0;border-top:1px solid var(--edge);padding:3px 16px max(13px,env(safe-area-inset-bottom));overflow:hidden}
  .switch{width:auto;margin:0 -4px 4px;justify-content:flex-start}
