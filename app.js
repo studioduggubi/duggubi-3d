@@ -114,9 +114,13 @@ function refresh(){
   if(valid){bgWell.lastChild.value=state.bg;bgWell.style.setProperty('--custombg',state.bg);}
   setActive($('autoColor'),!state.custom);
   $('autoColor').firstElementChild.style.visibility=state.custom?'hidden':'visible';
-  const light=valid&&toRgb(state.bg).reduce((s,x,i)=>s+x*[.21,.72,.07][i],0)>123;
-  stage.style.setProperty('--fore',light?'#111':'#fff');
-  stage.style.setProperty('--active',light?'#073f11':'#00ff3c');
+  const luminance=valid?toRgb(state.bg).reduce((sum,x,i)=>{
+    const c=x/255;
+    return sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+  },0):.020;
+  const ink=luminance>.179?'#000':'#fff';
+  stage.style.setProperty('--fore',ink);
+  stage.style.setProperty('--active',luminance<=.116?'#00ff3c':luminance>.36?'#073f11':ink);
   stage.style.background=valid?state.bg:'conic-gradient(#282829 25%,#171718 0 50%,#282829 0 75%,#171718 0) center / 26px 26px';
   ranges.forEach(update=>update());$('back').disabled=!past.length;
 }
