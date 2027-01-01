@@ -24,7 +24,7 @@ const defaultColors=kind=>[...sets[looks[kind].palette].colors];
 const defaultKind=6;
 const lastLook={paper:6,surface:0};
 const home={yaw:.318,pitch:.105,zoom:1.03};
-const initial={...home,colors:defaultColors(defaultKind),kind:defaultKind,angle:65,light:119,contrast:64,detail:39,grain:82,size:42,flow:0,eye:1,bg:'#0a0a0b',custom:false};
+const initial={...home,colors:defaultColors(defaultKind),kind:defaultKind,angle:65,light:119,contrast:64,detail:70,otherDetail:39,grain:82,size:42,flow:0,eye:1,bg:'#0a0a0b',custom:false};
 let state, spinning=false, flowing=false, render, frame=0, last=0, stopOrbit=()=>{},timer, shareFile, objectURL;
 const past=[];
 let editing=null, panel;
@@ -78,14 +78,22 @@ function well(parent,name,onInput){
   bindInput(i,()=>{onInput(i.value);refresh();});
   parent.append(l);return l;
 }
+function setKind(kind){
+  // The same slider controls depth on paper and material-specific settings in 3D.
+  // Keep both in the history snapshot, and share only the visible value.
+  if(looks[state.kind].mode!==looks[kind].mode){
+    [state.detail,state.otherDetail]=[state.otherDetail,state.detail];
+  }
+  state.kind=kind;
+}
 function selectLook(kind){
   if(kind===state.kind){syncTabs(looks[kind].mode);return;}
-  remember();state.kind=kind;
+  remember();setKind(kind);
   if(!state.custom)state.colors=defaultColors(kind);
   refresh(looks[kind].mode);schedule();
 }
 const lookButtons=looks.map(({name,kind,mode})=>button($(mode==='paper'?'prints':'looks'),name,
-  ()=>selectLook(kind),'<img alt="" src="look-'+kind+'.webp?v=grain2"><span>'+name+'</span>'));
+  ()=>selectLook(kind),'<img alt="" src="look-'+kind+'.webp?v='+(mode==='paper'?'grain3':'grain2')+'"><span>'+name+'</span>'));
 const setButtons=sets.map(({name,colors},i)=>{
   const b=button($('sets'),name,()=>{
     remember();state.custom=true;state.colors=[...colors];refresh();schedule();
@@ -264,7 +272,7 @@ function restore(){
     const raw=h.get(key),v=Number(raw);
     return raw?.trim()&&Number.isFinite(v)&&v>=lo&&v<=hi?v:def;
   };
-  state.kind=Math.round(read('r',0,looks.length-1,defaultKind));
+  setKind(Math.round(read('r',0,looks.length-1,defaultKind)));
   state.custom=h.get('lock')==='1';
   const colors=(h.get('colors')||'').toLowerCase().split('-').map(x=>'#'+x);
   state.colors=colors.length===4&&colors.every(assertHex)?colors:defaultColors(state.kind);
