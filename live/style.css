@@ -72,14 +72,22 @@ select{display:block;padding:0 24px 0 6px;font-size:13px}
 #app.focus .transport{margin:0 var(--edge)}
 aside{border-left:1px solid var(--stroke);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .gallery,.sec{padding:18px var(--edge)}
+.gallery{container-type:inline-size}
 .sectionTop,.exportTitle{justify-content:space-between;min-height:23px}
 #sceneName{font-size:13px;color:var(--muted)}
 #looks,#sets,#harmonies,#scenes{display:grid;gap:12px}
-#looks{grid-template-columns:1fr 1fr 1fr 1fr;gap:8px}
+#looks{grid-template-columns:1fr minmax(5.45em,1fr) 1fr 1fr minmax(4.45em,1fr);gap:8px;font-size:13px}
 :is(#scenes,#looks,#harmonies,#sets) button{flex-direction:column;gap:7px;color:var(--secondary);font-size:13px;letter-spacing:0}
 :is(#scenes,#looks,#harmonies,#sets) button[aria-pressed=true]{font-weight:680;color:var(--ink)}
 :is(#scenes,#looks) img{width:100%;display:block;border-radius:3px;object-fit:contain}
-#looks img{aspect-ratio:1.36}
+#looks button{font-size:inherit}
+#looks img{height:clamp(35px,3vw,45px)}
+@container (max-width:290px){
+ #looks{gap:6px;font-size:12px}
+}
+@container (max-width:260px){
+ #looks{grid-template-columns:1fr 5.45em .8fr 1fr 4.45em}
+}
 :is(#scenes,#looks) [aria-pressed=true] img,:is(#harmonies,#sets) [aria-pressed=true] i{outline:2px solid var(--ink);outline-offset:2px}
 .switch{padding-inline:var(--edge) calc(var(--edge) - 10px);gap:12px;border-bottom:1px solid var(--stroke)}
 #tabs{gap:clamp(18px,2.4vw,32px);flex:1}
@@ -100,7 +108,7 @@ input[type=color]{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 #tabs button[aria-controls=collection]{display:none}
 #edit[data-panel=palette] #fields #collection{display:block;border-top:1px solid var(--stroke)}
 #sets{grid-template-columns:repeat(4,1fr);gap:18px 11px;margin-top:12px}
-#sets i{width:100%;height:auto;aspect-ratio:208/152;background:url(editions.webp) var(--col) var(--row)/1200% 400% no-repeat}
+#sets i{width:100%;height:auto;aspect-ratio:208/152;background:url(editions.webp?v=opal1) var(--col) var(--row)/1200% 500% no-repeat}
 #sets button{gap:5px}
 #sets span{width:100%;font-size:12px;letter-spacing:0}
 #sets span::before{content:"";display:block;width:80%;height:4px;background:var(--duo);margin:2px auto 5px;border-radius:1px}
@@ -178,15 +186,14 @@ input[type=range]:active::-webkit-slider-thumb{scale:1.23}
  #home{margin:0}
  aside{border-top:1px solid var(--stroke);border-left:0;overflow:hidden}
  .gallery{padding:13px var(--edge) 0}
- #looks{gap:13px}
- #looks img{height:clamp(41px,6.2dvh,72px);aspect-ratio:auto}
+ #looks img{height:clamp(41px,6.2dvh,72px)}
  .switch{margin-top:6px}
  #tabs{gap:clamp(10px,4.5vw,26px)}
  #tabs button[aria-controls=collection]{display:inline-flex}
  #edit[data-panel=palette] #fields #collection{display:none}
  #collection h2{display:none}
  #tabs button{padding:0;height:44px}
- #fields{height:250px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ #fields{height:250px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-block:8px}
  .sec{padding-block:13px}
  #sets,#harmonies{margin-top:14px;gap:14px 12px}
  #fields .picks{padding:9px var(--edge) 12px}
@@ -204,7 +211,6 @@ input[type=range]:active::-webkit-slider-thumb{scale:1.23}
 @media(max-width:360px){
  #save{padding:0 9px;margin:0}
  header:has(#copy:not([hidden])) h1 .mark{display:none}
- #looks{gap:8px}
 }
 @media(orientation:portrait) and (max-height:755px){
  #fields{height:219px}

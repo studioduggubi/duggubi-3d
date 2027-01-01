@@ -1,4 +1,4 @@
-import {inkVertex,inkFragment,backFragment,inkSurface,makePaper,plateVertex,plateFragment} from './ink.js?v=live1';
+import {inkVertex,inkFragment,backFragment,opalBackFragment,inkSurface,makePaper,plateVertex,plateFragment} from './ink.js?v=opal1';
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 export function makeRenderer(canvas, data){
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:false,powerPreference:'low-power'});
@@ -35,7 +35,7 @@ export function makeRenderer(canvas, data){
     gl.linkProgram(shader);
     if(!gl.getProgramParameter(shader,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(shader));
     const u={};
-    for(const name of ['view','scale','color','axis','light','detail','contrast','kind','flow','grain','size','paper','frameSize','fit','backPlate','clarity','clearAlpha','haze','seedShift','plateScale','plateCenter','sheet','hasBacking'])
+    for(const name of ['view','scale','color','axis','light','detail','contrast','kind','flow','grain','size','paper','frameSize','fit','backPlate','clarity','clearAlpha','haze','seedShift','iridescence','bend','plateScale','plateCenter','sheet','hasBacking'])
       u[name]=gl.getUniformLocation(shader,name==='color'?'color[0]':name);
     return {shader,u};
   }
@@ -44,6 +44,7 @@ export function makeRenderer(canvas, data){
   attribute(3,inkSurface(normals,indices,read(2,Uint8Array,4)),4);
   const paper=makePaper(gl);
   const back=program(inkVertex,backFragment);
+  const opalBack=program(inkVertex,opalBackFragment);
   const underlay=program(plateVertex,plateFragment);
   const sheet=gl.createTexture();
   gl.activeTexture(gl.TEXTURE2);
@@ -105,23 +106,28 @@ export function makeRenderer(canvas, data){
     gl.bindVertexArray(surface);
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
     // Reuse the rear surface during grain animation and ink edits.
-    const camera=[width,height,yaw,pitch,zoom].join('/');
-    if(s.kind===9&&camera!==depthView){
+    const camera=[s.kind,width,height,yaw,pitch,zoom].join('/');
+    const glass=s.kind===9||s.kind===10;
+    if(glass&&camera!==depthView){
       depthView=camera;
       const r=Math.min(.6,1024/Math.max(width,height));
       storage(Math.max(1,Math.round(width*r)), Math.max(1,Math.round(height*r)));
       gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,bw,bh);
-      gl.clearColor(.5,.5,0,0);gl.clearDepth(0);
+      const polished=s.kind===10;
+      if(polished)gl.clearColor(0,0,0,0);else gl.clearColor(.5,.5,0,0);gl.clearDepth(0);
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.depthFunc(gl.GREATER);gl.cullFace(gl.FRONT);
-      use(back);gl.drawElements(gl.TRIANGLES,indices.length,type,0);
+      use(polished?opalBack:back);gl.drawElements(gl.TRIANGLES,indices.length,type,0);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,backPlate);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,polished?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+      if(polished)gl.generateMipmap(gl.TEXTURE_2D);
     }
     gl.viewport(0,0,width,height);
     gl.clearColor(...(transparent?[0,0,0,0]:[1,1,1,1]));
     gl.clearDepth(1);gl.depthFunc(gl.LESS);gl.cullFace(gl.BACK);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    const layer=s.kind===9&&!transparent?s.sheet:null;
+    const layer=glass&&!transparent?s.sheet:null;
     let rx=1,ry=1,cy=.5;
     function sheetCoords(u){
       gl.uniform1i(u.sheet,2);
@@ -156,7 +162,7 @@ export function makeRenderer(canvas, data){
     gl.uniform3f(u.seedShift,(t*.754877666)%1,(t*.569840296)%1,(t*.438579025)%1);
     gl.uniform1f(u.fit,fit);
     gl.uniform1i(u.clearAlpha,transparent?1:0);
-    for(const name of ['detail','contrast','light','flow','grain','size','clarity','haze'])
+    for(const name of ['detail','contrast','light','flow','grain','size','clarity','haze','iridescence','bend'])
       gl.uniform1f(u[name],s[name]??0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,backPlate);
     gl.uniform1i(u.backPlate,1);

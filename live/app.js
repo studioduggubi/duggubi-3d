@@ -1,13 +1,15 @@
-import {typeSheet,photoSheet} from './backing.js?v=live1';
-import {makeRenderer} from './renderer.js?v=live1';
-import {attachOrbit} from './orbit.js';
+import {typeSheet,photoSheet} from './backing.js?v=opal1';
+import {makeRenderer} from './renderer.js?v=opal1';
+import {attachOrbit} from './orbit.js?v=opal1';
 
 const $=id=>document.getElementById(id);
 const canvas=$('sculpture'),app=$('app');
 const looks=[
-  [6,'그레인','grain'],[9,'노이즈 유리','frost'],[7,'리소','riso'],[8,'오로라','aurora']
+  [6,'그레인','grain'],[9,'노이즈 유리','frost'],[7,'리소','riso'],[8,'오로라','aurora'],
+  [10,'오팔 레진','opal']
 ].map(([kind,name,file])=>({kind,name,file}));
 const materials=new Map(looks.map(x=>[x.kind,x]));
+const supportsSheet=kind=>kind===9||kind===10;
 // HSL is used for art-directed angular pairs. The two control colours remain
 // exact. A derived low light and a highlight extend them over the surface.
 const harmonies=[
@@ -57,7 +59,7 @@ function pair(main,rule,other){
   return {colors:lights(main,second,rule),rule:rule?.key||'manual'};
 }
 const home={yaw:.495,pitch:.142,zoom:1.01};
-const scenes=[
+const legacyScenes=[
   ['Iris',6,'431afe',0,116,134,61,82,42,64],
   ['Pacific',9,'243aff',3,86,132,68,80,39,69],
   ['Solar',6,'750abb',0,108,133,58,74,37,60],
@@ -65,8 +67,14 @@ const scenes=[
   ['Opal',9,'5131f3',4,92,119,66,84,38,79]
 ].map(([name,kind,a,index,angle,light,contrast,grain,size,clarity],id)=>({
   ...home,name,kind,id,...pair('#'+a,harmonies[index]),
-  angle,light,contrast,detail:70,grain,size,clarity:Math.max(74,clarity),flow:0,haze:67,rate:14,plate:'type',level:50,photo:null
+  angle,light,contrast,detail:70,grain,size,clarity:Math.max(74,clarity),flow:0,haze:67,rate:14,plate:'type',level:50,photo:null,
+  iridescence:73,bend:58
 }));
+const scenes=[
+  {...legacyScenes[0],name:'Jade',kind:10,...pair('#27ff27',null,'#360029'),
+   angle:117,light:133,contrast:70,grain:77,size:37,clarity:67,haze:42,plate:'logo'},
+  ...legacyScenes.slice(1)
+];
 
 // Each studio pair is anchored to two exact inks. Editing its main colour
 // turns the pair together, retaining the difference in value and saturation.
@@ -84,11 +92,11 @@ const recipes=[
 });
 const rules=new Map([...harmonies,...recipes].map(x=>[x.key,x]));
 const sets=recipes.map(rule=>({name:rule.name,...pair(rule.anchor,rule)}));
-const thumb=kind=>'look-'+kind+'.webp';
-const still=i=>'scene-'+i+'.webp';
+const thumb=kind=>'look-'+kind+'.webp?v=opal1';
+const still=i=>'scene-'+i+'.webp?v=opal1';
 const clone=s=>({...s,lastRule:s.lastRule||s.rule,colors:[...s.colors]});
 const duration=12, span=duration/scenes.length, tau=2*Math.PI;
-let state, sequence, render, frame=0, last=0, stopOrbit=()=>{},timer, shareFile, objectURL;
+let state, sequence, presets=scenes, render, frame=0, last=0, stopOrbit=()=>{},timer, shareFile, objectURL;
 let time=0,playing=false,editing=null,panel='palette',saveAlpha=null;
 const past=[];
 const eq=(a,b)=>a.join()===b.join();
@@ -151,7 +159,10 @@ const secondWell=well('두 번째 색',value=>Object.assign(state,pair(state.col
 $('mix').prepend(mainWell);$('mix').append(secondWell);
 const lookButtons=new Map(looks.map(({name,kind})=>{
   const b=button($('looks'),name,()=>{
-    if(state.kind!==kind){remember();state.kind=kind;saveAlpha=null;}
+    if(state.kind!==kind){
+      remember();state.kind=kind;saveAlpha=null;
+      if(panel==='adjust')$('fields').scrollTop=0;
+    }
     refresh(panel==='reel'?'palette':panel);schedule();
   },'<img alt="" src="'+thumb(kind)+'"><span>'+name+'</span>');
   b.dataset.kind=kind;
@@ -184,8 +195,9 @@ const setButtons=sets.map(({name,colors,rule},i)=>{
   return b;
 });
 const controls=[
-  ['clarity','투명도',100,'%','grainControls'],['haze','흐림',100,'%','grainControls'],
-  ['level','글자 위치',100,'%','grainControls'], 
+  ['clarity','투명도',100,'%','grainControls'],['iridescence','이색광',100,'%','grainControls'],
+  ['bend','굴절',100,'%','grainControls'],['haze','흐림',100,'%','grainControls'],
+  ['level','글자 위치',100,'%','grainControls'],
   ['grain','그레인',100,'%','grainControls'],['size','입자 크기',100,'%','grainControls'],
   ['rate','입자 속도',24,' fps','grainControls'],['detail','입체감',100,'%','sliders'],
   ['light','조명 각도',360,'°'],['contrast','대비',100,'%'],['angle','색 방향',360,'°']
@@ -241,7 +253,7 @@ function refresh(next){
   $('material').textContent=materials.get(state.kind).name;
   sceneButtons.forEach((b,i)=>setActive(b,state.id===i));
   lookButtons.forEach((b,kind)=>setActive(b,state.kind===kind));
-  $('sets').style.setProperty('--row',(state.kind-6)*100/3+'%');
+  $('sets').style.setProperty('--row',(state.kind-6)*100/(looks.length-1)+'%');
   setButtons.forEach((b,i)=>setActive(b,eq(sets[i].colors,state.colors)));
   [mainWell,secondWell].forEach((l,i)=>{
     const hex=state.colors[1+i];
@@ -265,7 +277,7 @@ function refresh(next){
 }
 $('reset').onclick=()=>{
   remember();const id=state.id;
-  state=sequence[id]=clone(scenes[id]);time=$('motion').value==='reel'?id*span:0;
+  state=sequence[id]=clone(presets[id]);time=$('motion').value==='reel'?id*span:0;
   refresh();schedule();
 };
 $('link').onclick=()=>{
@@ -342,16 +354,18 @@ motion.onchange=()=>{
 const plateButtons=[...document.querySelectorAll('#plates button')];
 const sheets={type:typeSheet(),logo:null,white:null};
 function visibleSheet(){
-  return state.kind===9&&state.plate!=='white';
+  return supportsSheet(state.kind)&&state.plate!=='white';
 }
 function decorate(view){
-  return {...view,tick,sheet:view.kind===9?(view.plate==='photo'?view.photo:sheets[view.plate]):null};
+  return {...view,tick,sheet:supportsSheet(view.kind)?(view.plate==='photo'?view.photo:sheets[view.plate]):null};
 }
 function plateControls(){
-  const glass=state.kind===9;
+  const glass=supportsSheet(state.kind),opal=state.kind===10;
+  const material=opal?'오팔 레진':'유리';
   $('sheets').hidden=!glass;
+  $('plates').setAttribute('aria-label',material+' 뒤 배경');
   plateButtons.forEach(b=>setActive(b,b.dataset.plate===state.plate));
-  $('sheets').querySelector('[data-plate=photo]').title=state.plate==='photo'?'다른 사진 선택':'이 기기의 사진을 유리 뒤에 넣기';
+  $('sheets').querySelector('[data-plate=photo]').title=state.plate==='photo'?'다른 사진 선택':'이 기기의 사진을 '+material+' 뒤에 넣기';
   const slot=panel==='adjust'?$('sheetsSlot'):$('glassSlot');
   if($('sheets').parentNode!==slot)slot.append($('sheets'));
   const toggleSlot=panel==='adjust'?$('fxHead'):$('link').parentNode;
@@ -361,6 +375,8 @@ function plateControls(){
   }
   const show=key=>document.querySelector('input[name="'+key+'"]').parentElement;
   show('clarity').hidden=!glass;
+  show('iridescence').hidden=!opal;
+  show('bend').hidden=!opal||!visibleSheet();
   show('haze').hidden=!visibleSheet();
   show('level').hidden=!visibleSheet()||state.plate==='photo';
   setActive($('live'),liveOn);
@@ -382,7 +398,7 @@ $('picture').onchange=async e=>{
   pause();stopOrbit();
   try{
     const decoded=await photoSheet(file);
-    if(ticket!==readTicket||state!==scene||state.kind!==9)return;
+    if(ticket!==readTicket||state!==scene||!supportsSheet(state.kind))return;
     remember();
     state.photo=decoded;state.plate='photo';saveAlpha=null;
     // Bound memory when trying different full-size photos in a single scene.
@@ -431,9 +447,15 @@ window.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&past.length){e.preventDefault();undo();}
 });
 // Small material previews use the same two colours as the central artwork.
-let sampleKey='';
+let sampleKey='',firstPreview=scenes[0];
 function updateSamples(){
   if(playing||editing)return;
+  // Older links still open the Iris reel. Its old thumbnail has been replaced by Jade.
+  if(firstPreview!==presets[0]){
+    firstPreview=presets[0];
+    if(presets===legacyScenes)render(firstPreview,184,128,false);
+    sceneButtons[0].firstElementChild.src=presets===legacyScenes?canvas.toDataURL('image/png'):still(0);
+  }
   const signature=state.colors.join(',');
   if(sampleKey===signature)return;
   for(const {kind} of looks){
@@ -466,7 +488,7 @@ new ResizeObserver(schedule).observe($('space'));
 document.addEventListener('visibilitychange',()=>{last=0;animateGrain();schedule();});
 function permalink(){
   const h=new URLSearchParams();
-  h.set('r',state.kind);h.set('scene',state.id);
+  h.set('r',state.kind);h.set('scene',state.id);h.set('first',presets[0].name);
   h.set('at',time.toFixed(5));h.set('play',motion.value);
   const savedColors=state.rule==='manual'?state.colors:state.colors.slice(1,3);
   h.set('colors',savedColors.map(x=>x.slice(1)).join('-'));
@@ -481,10 +503,16 @@ function permalink(){
   return location.origin+location.pathname+'#'+h.toString();
 }
 function restore(){
-  sequence=scenes.map(clone);state=sequence[0];time=0;motion.value='reel';
+  const h=new URLSearchParams(location.hash.slice(1));
+  // A new link can still use any of the four previous materials.
+  const first=h.get('first')||(h.has('r')&&Number(h.get('r'))!==10?'Iris':'Jade');
+  presets=first==='Iris'?legacyScenes:scenes;
+  const opening=sceneButtons[0];
+  opening.title=opening.lastElementChild.textContent=presets[0].name;
+  opening.setAttribute('aria-label',opening.title);
+  sequence=presets.map(clone);state=sequence[0];time=0;motion.value='reel';
   saveAlpha=null;
   $('alpha').checked=true;
-  const h=new URLSearchParams(location.hash.slice(1));
   liveOn=!reduce.matches&&h.get('live')!=='0';
   tick=0;
   if(!h.has('r'))return;
@@ -502,11 +530,11 @@ function restore(){
   tick=Math.round(read('grainFrame',0,4095,0));
   if(['white','type','logo'].includes(h.get('plate')))state.plate=h.get('plate');
   // Restore Frost links on their original plain white sheet.
-  if(!h.has('plate')&&h.has('scene')&&h.has('colors')){
+  if(presets===legacyScenes&&!h.has('plate')&&h.has('scene')&&h.has('colors')){
     state.plate='white';
     liveOn=false;
   }
-  const r=read('r',6,9,-1);
+  const r=read('r',6,10,-1);
   state.kind=materials.has(r)?r:6;
   const colors=(h.get('colors')||'').toLowerCase().split('-').map(x=>'#'+x);
   const rule=rules.get(h.get('harmony'));

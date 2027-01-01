@@ -6,12 +6,13 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex,nofollow">
 <title>Symbol Studio · STUDIO DUGGUBI</title>
-<meta name="description" content="두 색으로 두꺼비 심볼을 만듭니다. 움직이는 그레인과 노이즈 유리를 입혀 뒤의 글자나 사진이 비치는 정도를 조절하세요.">
+<meta name="description" content="두 색으로 두꺼비 심볼을 만듭니다. 움직이는 그레인을 더하거나 노이즈 유리와 오팔 레진을 입혀 뒤의 글자나 사진이 비치는 정도를 조절하세요.">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=live1">
-<link rel="modulepreload" href="renderer.js?v=live1">
-<link rel="modulepreload" href="ink.js?v=live1">
-<link rel="modulepreload" href="orbit.js">
+<link rel="stylesheet" href="style.css?v=opal1">
+<link rel="modulepreload" href="renderer.js?v=opal1">
+<link rel="modulepreload" href="ink.js?v=opal1">
+<link rel="modulepreload" href="backing.js?v=opal1">
+<link rel="modulepreload" href="orbit.js?v=opal1">
 </head>
 <body>
 <main id="app">
@@ -23,7 +24,7 @@
   </header>
   <section id="stage" aria-label="두꺼비 미리보기">
     <div id="space">
-      <img id="poster" alt="스튜디오 두꺼비 심볼" src="preview.jpg">
+      <img id="poster" alt="스튜디오 두꺼비 심볼" src="preview.jpg?v=opal1">
       <canvas id="sculpture" tabindex="0" aria-label="두꺼비 회전과 확대" aria-describedby="instructions" aria-busy="true"></canvas>
       <span class="sr" id="instructions">드래그 또는 방향키로 회전, 두 손가락 또는 더하기와 빼기 키로 확대와 축소, 두 번 탭 또는 Home 키로 시점 복원</span>
       <div id="loading" role="status">두꺼비 불러오는 중</div>
@@ -56,10 +57,10 @@
             <button id="flip" class="icon" aria-label="두 색 맞바꾸기" title="두 색 맞바꾸기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg></button>
           </div>
           <div id="harmonies" role="group" aria-label="메인 색에 맞춘 조합"></div>
-          <div class="sectionTop pairing"><span id="hint" class="sr" role="status"></span><button id="live" type="button" aria-pressed="false" title="입자만 움직이기"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10.5 8 15l9-10"/></svg>입자 움직임</button><button id="link" aria-pressed="true" title="메인 색에 맞춰 자동으로 선택"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10.5 8 15l9-10"/></svg>자동 배색</button></div>
+          <div class="sectionTop pairing"><span id="hint" class="sr" role="status"></span><button id="live" type="button" aria-pressed="false" title="입자만 움직이기"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10.5 8 15l9-10"/></svg>입자 움직임</button><button id="link" aria-pressed="false" title="자동 맞춤 켜기"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10.5 8 15l9-10"/></svg>자동 배색</button></div>
           <div id="glassSlot">
             <div id="sheets" hidden>
-              <div role="group" id="plates" aria-label="유리 뒤 배경">
+              <div role="group" id="plates" aria-label="오팔 레진 뒤 배경">
                 <button data-plate="white">흰색</button>
                 <button data-plate="type">글자</button>
                 <button data-plate="logo">로고</button>
@@ -75,13 +76,13 @@
       </section>
       <section id="adjust" aria-label="빛과 입자">
         <div class="sec">
-          <div class="sectionTop" id="fxHead"><h2 id="material">그레인</h2></div><div id="sheetsSlot"></div>
+          <div class="sectionTop" id="fxHead"><h2 id="material">오팔 레진</h2></div><div id="sheetsSlot"></div>
           <div id="grainControls"></div>
         </div>
         <div class="sec"><h2>빛</h2><div id="sliders"></div></div>
       </section>
       <section id="reel" aria-label="장면">
-        <div class="sec"><div class="sectionTop"><h2>장면</h2><span id="sceneName" lang="en">Iris</span></div>
+        <div class="sec"><div class="sectionTop"><h2>장면</h2><span id="sceneName" lang="en">Jade</span></div>
         <div id="scenes" role="group" aria-label="장면 선택"></div></div>
       </section>
     </div>
@@ -90,11 +91,11 @@
 </main>
 <dialog id="export">
   <div class="exportTitle"><h2>PNG 저장</h2><button id="close" class="icon" aria-label="닫기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
-  <img id="result" src="preview.jpg" alt="저장할 두꺼비 이미지">
+  <img id="result" src="preview.jpg?v=opal1" alt="저장할 두꺼비 이미지">
   <label class="alphaOption"><input id="alpha" type="checkbox" checked><span id="bgNote">투명 배경</span></label>
   <p id="note">이미지를 길게 눌러 사진에 저장할 수 있어요.</p>
   <div class="exports"><a id="download" download="duggubi.png">다운로드</a><button id="share">공유하기</button></div>
 </dialog>
 <noscript>두꺼비 심볼을 편집하려면 JavaScript를 켜 주세요.</noscript>
-<script type="module" src="app.js?v=live1"></script>
+<script type="module" src="app.js?v=opal1"></script>
 </body></html>

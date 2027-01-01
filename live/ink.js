@@ -60,6 +60,15 @@ in vec3 w;
 out vec4 back;
 void main(){back=vec4(.5+.5*normalize(n),.5+.5*w.z);}`;
 
+// Store back-facing XY and depth with separate coverage. Minified samples
+// can then be divided by coverage without black leaking in from open air.
+export const opalBackFragment=`#version 300 es
+precision highp float;
+in vec3 n;
+in vec3 w;
+out vec4 back;
+void main(){back=vec4(.5+.5*normalize(n).xy,.5+.5*w.z,1.);}`;
+
 // The sharp background and glass use the very same texture and camera crop.
 export const plateVertex=`#version 300 es
 void main(){
@@ -96,8 +105,16 @@ uniform float clarity,fit;
 uniform vec2 frameSize;
 uniform bool clearAlpha,hasBacking;
 uniform vec3 seedShift;
-uniform float haze;
+uniform float haze,iridescence,bend;
 ${plateSource}
+vec3 exitField(vec2 coord,float lod,vec2 stepSize,vec3 fallback){
+  // Integrate four staggered taps to soften transitions between distant legs.
+  vec4 d=textureLod(backPlate,coord+vec2(.35,.83)*stepSize,lod)
+        +textureLod(backPlate,coord+vec2(-.83,.35)*stepSize,lod)
+        +textureLod(backPlate,coord+vec2(-.35,-.83)*stepSize,lod)
+        +textureLod(backPlate,coord+vec2(.83,-.35)*stepSize,lod);
+  return mix(fallback,d.xyz*(2./max(.025,d.a))-1.,smoothstep(.08,.98,d.a));
+}
 float sat(float t){return clamp(t,0.,1.);}
 vec3 ramp(float v){
   float t=sat(v)*3.;
@@ -147,6 +164,153 @@ void main(){
   float amp=.52+contrast*.0105;
   float v;
   vec3 c;
+  if(kind==10){
+    // Satin resin. The chrome of the interface and the paper behind the
+    // sculpture stay sharp. All optical computations are in the lens itself.
+    vec3 V=normalize(n);
+    vec2 screen=gl_FragCoord.xy/frameSize;
+    vec2 scale2=fit/frameSize;
+    vec3 I=vec3(0.,0.,-1.);
+    vec3 T=refract(I,V,.687);
+    vec3 R=reflect(I,V);
+    vec2 key=vec2(cos(a),sin(a));
+    vec2 side=vec2(-key.y,key.x);
+    // Trace to the far wall, then average a cone of outgoing directions.
+    // Filter at constant object-space width across zoom and PNG resolution.
+    vec2 step0=T.xy/max(.63,-T.z);
+    float backSize=scale2.x*float(textureSize(backPlate,0).x);
+    float mip=log2(max(1.,backSize*.033));
+    vec3 nearest=exitField(screen,mip,scale2*.018,vec3(0.,0.,w.z));
+    float d0=max(0.,w.z-nearest.z);
+    vec2 hit=screen+scale2*step0*min(.76,d0)*.59;
+    vec3 farWall=exitField(hit,mip+.21,scale2*.022,nearest);
+    vec3 E=normalize(vec3(farWall.xy,-sqrt(max(.002,1.-dot(farWall.xy,farWall.xy)))));
+    float depth=min(.90,max(0.,w.z-mix(nearest.z,farWall.z,.58)));
+    float thick=smoothstep(.018,.87,depth);
+    float rough=haze*.01;
+    float clearPart=clarity*.01;
+    float strength=iridescence*.01;
+    float lens=bend*.01;
+    float f=sat(V.z);
+    float edge=1.-f;
+    float wide=smoothstep(.1,1.,edge);
+    float fresnel=.027+.973*edge*edge*edge*edge;
+    float lightIn=dot(-E,L);
+    float lightOut=dot(V,L);
+    float facingKey=dot(V.xy,key);
+    float around=dot(V.xy,side);
+    float exitAngle=dot(E,T);
+    float roll=dot(R.xy,key);
+    float lateral=dot(R.xy,side);
+    float sweep=dot(w.xy,axis);
+    float inner=smoothstep(.25,.79,1.-abs(exitAngle));
+    float lift=smoothstep(-.71,.80,lightOut-.33*contact);
+    vec3 flecks=texture(paper,uv.zxy*.93+.46+seedShift.xzy,-.45).rgb-.5;
+    float stipple=amount*(dot(flecks,vec3(.88,.67,.48))+.21*fleck);
+    float dusting=amount*(.56*fleck+.19*dust.g+.18*dots.b)+.22*stipple;
+    // Split a saturated dye from a milky, lit one. Which plane sees each
+    // colour depends on both the controls and the optical path through it.
+    vec3 A=color[1],B=color[2];
+    vec3 lum=vec3(.2126,.7152,.0722);
+    float la=dot(A,lum),lb=dot(B,lum);
+    // Cross the shadow through a tinted intermediate rather than grey.
+    vec3 vivid=mix(B,A,smoothstep(-.28,.28,la-lb));
+    vec3 dusk=mix(A,B,smoothstep(-.28,.28,la-lb));
+    vec3 chroma=vec3(vivid.b-vivid.g,vivid.r-vivid.b,vivid.g-vivid.r);
+    vec3 sea=clamp(vivid*.66+chroma*.49+dusk*.41,0.,1.);
+    float slope=.46*sweep+.235*(lightOut-.18)+.095*lightIn
+                +.072*dot(E.xy,axis)+.045*sin(5.1*u+flow)+.065*sin(flow);
+    float melt=.585+amp*(.57*sweep+volume*(slope-.46*sweep-.155*contact))
+               +.108*dusting;
+    float grade=smoothstep(.10,.89,melt);
+    vec3 dark=dusk*.76+sea*.045;
+    float arc=4.*grade*(1.-grade)*smoothstep(.36,1.17,length(A-B));
+    vec3 dye=mix(mix(B,A,grade),sea,arc*.73);
+    // Secondary scattering softens broad planes. The low light stays
+    // coloured even with two close or identical inks.
+    float basin=volume*sat(.38*thick+.44*contact+.29*(1.-lift)+.23*inner);
+    vec3 milk=mix(vec3(1.),mix(A,B,.21),.32);
+    float bleed=sat(.16+.39*lift+.18*lightIn-.23*basin-.22*wide+.068*dusting);
+    vec3 resin=mix(dye,milk,bleed*.61);
+    resin*=1.-(.22*basin+.08*contact+.08*wide)*volume;
+    resin=mix(resin,dark,sat(.14*basin+.34*contact+.2*wide)*volume);
+    // Indirect light is caught just inside the wall opposite the key.
+    float knee=roll+.42+.265*R.z-.13*lateral;
+    float catchLight=exp(-10.*abs(knee))*(.22+.78*smoothstep(.06,.73,edge));
+    float boundary=exp(-12.*abs(exitAngle-.70+.079*around))*(.25+.75*thick);
+    float returnRay=sat(.53*catchLight+.41*boundary+.24*inner*wide);
+    vec3 pool=mix(B,A,.73+.24*sin(6.*sweep+3.2*around));
+    resin=mix(resin,pool,volume*returnRay);
+    // Interference is coupled to incidence and the opposing wall, never to
+    // the grain clock. Only a small part of the curved meniscus catches it.
+    float phase=4.1*f+.72*dot(E.xy,side)+1.61*facingKey+1.24*depth;
+    phase+=.33*dot(A-B,vec3(.73,.52,-.34));
+    vec3 wheel=.5+.5*cos(vec3(phase*1.78)+vec3(.32,2.32,4.48));
+    vec3 glint=pow(max(wheel,vec3(0.)),vec3(.74));
+    glint=mix(glint,mix(A,B,.5),.125)+.173;
+    float field=dot(p,vec3(4.13,2.56,3.84))+.74*dot(V.xy,axis)+1.7*E.x;
+    float aperture=.19+.81*smoothstep(-.83,.66,sin(field*1.63+2.1*f));
+    float horizon=f-.31+.105*dot(E.xy,key)-.083*around;
+    float rimArc=exp(-15.*abs(horizon))*(.12+.88*smoothstep(-.35,.87,abs(around)-.3*facingKey));
+    float slot=exp(-10.*abs(roll-.51+.25*lateral+.11*R.z))*
+               smoothstep(-.68,.32,R.z)*smoothstep(-.28,.74,lateral);
+    float gate=smoothstep(.05,.78,abs(around)+.26*lightIn-.27*facingKey);
+    float spectrum=sat(.94*rimArc+.52*slot+.56*boundary*gate+.61*catchLight);
+    float film=volume*strength*sat(1.7*spectrum)*(.35+.65*aperture);
+    // The deeper fold traps the darker dye; the rim picks up the second
+    // bounce from its neighbour. Both follow material thickness on rotation.
+    float foldInk=sat(.45*contact+.57*basin-.30*lift+.23*wide);
+    resin=mix(resin,dusk,.35*foldInk*volume);
+    resin=mix(resin,glint,film);
+    float reflected=smoothstep(.27,.87,-facingKey-.32*around)*smoothstep(-.37,.13,lightIn+.19*around);
+    float fillet=exp(-25.*abs(knee+.065))*reflected;
+    resin=mix(resin,mix(vivid,glint,film),volume*sat(.25*reflected+.68*fillet));
+    // Two studio sources: a frosted roof light and a fine polished slit.
+    float panel=smoothstep(.55,.97,roll+.18*R.z)*smoothstep(-.56,.28,R.z);
+    float slitDist=abs(roll-.865+.09*R.z+.11*lateral);
+    float slit=exp(-21.*slitDist)*smoothstep(-.12,.33,R.z)*smoothstep(.38,.86,-lateral);
+    float highlight=exp(-28.*abs(f-.42+.07*around))*smoothstep(.32,.99,facingKey)*aperture;
+    float hair=exp(-36.*abs(f-.205-.046*around))*(.27+.73*lift);
+    float grazing=exp(-16.*abs(1.-f-.713-.086*lightIn));
+    float polished=pow(max(0.,dot(R,normalize(vec3(key*.69,.724)))),14.);
+    float sheen=volume*sat(.41*panel+.30*slit+.76*hair+.37*fresnel+.18*catchLight+
+                            .57*highlight+.19*polished+.17*grazing*aperture);
+    resin=mix(resin,vec3(1.),sheen);
+    // A soft internal return at the boundary between coated and clear glass.
+    float vein=exp(-18.*abs(roll+.43*R.z+.54+.12*lateral))*gate;
+    resin+=vec3(.32,.275,.246)*volume*vein*aperture*strength;
+    float mid=1.-abs(2.*dot(resin,lum)-1.);
+    resin+=stipple*(.026+.074*mid);
+    resin+=amount*(.115*dots.a+.077*dust.b+.092*pulp)+.091*dusting;
+    // Absorption rises through the belly. The meniscus is darker and
+    // catches a sharper reflection; a narrow path preserves the wordmark.
+    float absorption=.275+volume*(.32*basin+.27*wide+.23*contact+.25*inner+.34*fresnel);
+    float opacity=1.-clearPart*sat(1.23*(1.-absorption));
+    opacity+=clearPart*(.23*film+.32*sheen+.20*returnRay+.285*dusting);
+    opacity=sat(opacity);
+    resin=clamp(resin,0.,1.);
+    if(hasBacking){
+      float optical=volume*lens;
+      vec2 deflect=step0*.30+E.xy*.070;
+      vec2 delta=deflect*(depth+.024)*optical;
+      vec2 scattering=vec2(dots.r+.48*dust.b,dots.g+.46*dust.g);
+      float spread=rough*rough*(.009+.034*thick);
+      vec2 beam=screen+(delta+spread*scattering*amount)*scale2;
+      vec2 coord=plateUV(beam);
+      vec2 prism=(V.xy+.31*E.xy)*scale2*plateScale*optical*strength*(.004+.011*spectrum);
+      vec2 texels=vec2(textureSize(sheet,0))*plateScale/frameSize;
+      float pixels=fit*rough*rough*(.006+.034*thick);
+      float lod=log2(max(1.,pixels*texels.x));
+      vec3 under=vec3(textureLod(sheet,coord+prism,lod).r,
+                      textureLod(sheet,coord,lod).g,textureLod(sheet,coord-prism,lod).b);
+      under=mix(under,vec3(1.),rough*rough*(.06+.14*thick));
+      pixel=vec4(mix(under,resin,opacity),1.);
+    }else{
+      pixel=clearAlpha?vec4(resin*opacity,opacity):vec4(mix(vec3(1.),resin,opacity),1.);
+    }
+
+    return;
+  }
   if(kind==9){
     // Back surface data is sampled along the refracted ray. Keep the polished
     // edge thin and let the back of a limb show through the sandblasted face.
