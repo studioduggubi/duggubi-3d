@@ -20,21 +20,29 @@ const kg=['R1','R2','R3','R4'],signs=[-1,1],faces=[],lines=[],labels=[],cache=ne
 let st={casing:'upper',mode:'unbox',tone:'indigo',light:42,foil:true,wall:'four',tray:'T1',n:4,level:0,f:0,labels:true,crease:true,reinforce:true,az:15*D,el:37*D,zoom:1,dx:0,dy:0};
 let dirty=false,job=null,rectW=0,rectH=0,ratio=1,scale=1,ox=0,oy=0,U,V,N,cbounds;
 const opening=()=>st.mode==='unbox';
+st.cooling='stock';
+const isStock=()=>st.cooling==='stock';
+const perLayer=()=>isStock()?2:1;
+const packSize=()=>isStock()?'220 × 150':'520 × 150';
+const iceName=()=>isStock()?'기성팩':'긴 팩';
+const gap=()=>72-17*st.n;
+const iceAt=where=>where+' 아이스팩 '+perLayer()+'개';
 function steps(){
  let cuts=['뚜껑 열기','상부 아이스팩 꺼내기','단열판 들어내기','소스 트레이 꺼내기','곁들임 꺼내기'];
  for(let j=0;j<st.n;j++)cuts.push(st.n===1?'장어 꺼내기':'장어 '+(j+1)+'팩째 꺼내기');
  return [...cuts,'검은 받침 들어내기','하부 아이스팩 꺼내기']
 }
 function openTitle(){
- const labels=['닫힌 상자','상부 아이스팩','타공 단열판','장어와 곁들임','생강채와 명이나물','장어 진공팩'];
+ const labels=['닫힌 상자',iceAt('상부'),'타공 단열판','장어와 곁들임','생강채와 명이나물','장어 진공팩'];
  for(let i=1;i<st.n;i++)labels.push('남은 장어 '+(st.n-i)+'팩');
- labels.push('장어 받침','하부 아이스팩','개봉 완료');
+ labels.push('장어 받침',iceAt('하부'),'개봉 완료');
  return labels[Math.round(st.f*(labels.length-1))]
 }
 function unbox(){
  const n=st.n,h=104-17*n,t=st.f*(7+n);
  shell(I,false);base(I);sides(I,1);partition(I);
- absorbentPad(M(I,-94,0,0));
+ const bottom=M(I,-94);
+ liner(bottom);absorbentPad(bottom);
  function lift(i,draw,vertical=1){
   if(t>=i+1-1e-6)return;
   const f=cl(t-i);
@@ -44,13 +52,14 @@ function unbox(){
   const b1=add(v,mul(U,(i===3||i===4?1:-1)*86*b));
   draw(rz(M(I,...b1),.115*b));
  }
- lift(6+n,m=>ice(M(m,-94,0,19)));
+ lift(6+n,m=>ice(M(m,-94,0,19+film)));
  lift(5+n,m=>support(M(m,-94,0,18+h-.5),n,1));
  for(let i=0;i<n;i++)lift(4+n-i,m=>item(M(m,-94,0,18+h+17*i)));
  lift(4,m=>{let a=M(m,283,0,0);tray(M(a,0,0,18.5),'T1',1);box(a,0,0,41,161,188,43,P.sauce,{texture:'tubs'})});
  lift(3,m=>{let a=M(m,283,-32,0);tray(M(a,0,0,64.5),'T2',1);box(a,0,0,93,175,125,56,P.sauce,{texture:'sauces'})});
  lift(2,m=>{
   piece(M(m,0,0,137.5),CAD.U1.panel[0],15,P.eps,{eps:true,line:0x8c9e9f});
+  stops(M(m,-94,0,145),true);
   piece(M(m,0,0,158.5),CAD.U2.panel[0],27,P.eps,{eps:true,line:0x8c9e9f})
  });
  lift(1,m=>ice(M(m,-94,0,145)));
@@ -317,15 +326,41 @@ function tray(m,id,f,detail=false){
  }
  if(detail)tag(m,-53,22,.5,id+(lower?'  아래 칸':'  윗칸'),-1)
 }
-function absorbentPad(m){
- // The pad stays in the box when the lower ice pack lifts away.
- box(m,0,0,18.5,524,160,1,P.pap)
+// Nominal film gauge for visualization. The upturned rim clears the 526 × 162 opening.
+const film=.1;
+function liner(m){
+ const c=0x327e79;
+ box(m,0,0,18+film/2,525,161,film,c);
+ for(const s of signs){
+  box(m,0,s*(80.5-film/2),22+film,525,film,8,c);
+  box(m,s*(262.5-film/2),0,22+film,film,161-2*film,8,c);
+ }
 }
+function stops(m,upper){
+ if(!isStock())return;
+ const h=upper?20:13,c=upper?0xb3c9c4:0x324c4e;
+ // Split the middle stop clear of the air slots at |y| = 27…43 and the finger hole.
+ for(const s of signs){
+   box(m,s*249,0,h/2,22,122,h,c,{side:upper?0x778f8d:P.ink});
+   box(m,0,s*58,h/2,22,22,h,c,{side:upper?0x778f8d:P.ink});
+ }
+}
+function absorbentPad(m){
+ box(m,0,0,18.5+film,524,160,1,P.pap);
+ stops(M(m,0,0,19+film),false)
+}
+// Shift each rounded end inwards without shrinking the seals or changing the radii.
+const shorter=([points,tris,rings])=>[points.map(([x,y])=>[x-Math.sign(x)*150,y]),tris,rings];
+const shortOuter=shorter(CAD.ox),shortInner=shorter(CAD.ix);
 function ice(m){
- piece(M(m,0,0,12.5),CAD.ox,2,P.ice,{side:0x599aa9,line:0x69afba});
- piece(M(m,0,0,12.5),CAD.ix,25,P.sea,{under:P.ice,side:0x78bcc7,line:0x639ead});
- for(let s of signs)box(m,s*240,0,25.03,1.3,117,.055,0x78b0c3);
- box(m,0,0,25.09,140,26,.09,P.sea,{texture:'ice'})
+ const split=isStock(),flange=split?shortOuter:CAD.ox,core=split?shortInner:CAD.ix;
+ for(const x of split?[-125,125]:[0]){
+  const a=M(m,x);
+  piece(M(a,0,0,12.5),flange,2,P.ice,{side:0x599aa9,line:0x69afba});
+  piece(M(a,0,0,12.45),core,24.9,P.sea,{under:P.ice,side:0x78bcc7,line:0x639ead});
+  for(let s of signs)box(a,s*(split?92:240),0,24.94,1.3,115,.08,0x78b0c3);
+  box(a,0,0,24.95,136,25,.1,P.sea,{texture:'ice'})
+ }
 }
 function item(m){
  piece(M(m,0,0,8.3),CAD.rx,1.2,P.pack,{side:0xc7b29c,line:0xae9c89});
@@ -346,6 +381,21 @@ function assembly(){
  let p=st.f,k=st.level,n=st.n,h=104-17*n;
  let lift=(z,x=0,y=0)=>M(I,x,y,z*p);
  shell(I,false);
+ if(k===3){
+  // Isolate the floor so the walls do not obscure the water barrier on a phone.
+  base(lift(176),96*p);
+  const barrier=lift(362,-94),pad=lift(446,-94),packs=lift(549,-94);
+  liner(barrier);absorbentPad(pad);ice(M(packs,0,0,19+film));
+  tag(packs,-128,0,44,iceAt('하부'),-1);
+  if(p>.16){
+   tag(pad,163,0,19,'흡수패드',1);
+   tag(barrier,-183,-80,25,'방수 필름',-1);
+   tag(lift(272),253,0,18,'검은 방습판',1);
+   tag(lift(176),-263,-60,15,'스티로폼 15 mm',-1);
+   tag(I,286,-117,55,'겉상자',1)
+  }
+  return
+ }
  base(lift(87),22*p);
  const spread=45*tim(p,.795,1);
  sides(lift(109),1,spread);
@@ -360,10 +410,9 @@ function assembly(){
    return
  }
  let under=lift(284,-94);
- absorbentPad(under);
- ice(M(under,0,0,19));
- if(p>.35||k===3)tag(under,-155,0,44,'하부 아이스팩',-1);
- if(k===3)return;
+ liner(lift(218,-94));absorbentPad(lift(252,-94));
+ ice(M(under,0,0,19+film));
+ if(p>.35)tag(under,-155,0,44,iceAt('하부'),-1);
  const seat=lift(389,-94);
  support(M(seat,0,0,18+h-.5),n,1);
  if(k===2||p>.34)tag(seat,-105,-76,18+h,'R'+n+'  검은 받침',-1);
@@ -381,12 +430,13 @@ function assembly(){
  if(k===1)return;
  let cover=lift(635),ring=lift(680),top=lift(727,-94),lid=lift(895);
  piece(M(cover,0,0,137.5),CAD.U1.panel[0],15,P.eps,{eps:true,line:0x8c9e9f});
+ stops(M(cover,-94,0,145),true);
  piece(M(ring,0,0,158.5),CAD.U2.panel[0],27,P.eps,{eps:true,line:0x8c9e9f});
  ice(M(top,0,0,145));
  shell(lid,true);
  if(p>.28){
   tag(cover,350,-97,145,'U1  타공판',1);
-  tag(top,-205,0,167,'상부 아이스팩',-1);
+  tag(top,-205,0,167,iceAt('상부'),-1);
   tag(lid,340,-117,158,'뚜껑',1)
  }
 }
@@ -527,8 +577,15 @@ for(let key of Object.keys(art)){
  img.onerror=()=>{let n=$('[data-fail]');n.hidden=false;n.textContent='일부 이미지를 불러오지 못했어요. 페이지를 새로고침해 주세요.'};
  img.src=art[key]
 }
+function viewElevation(){
+ if(lockedCamera)return st.el;
+ if(opening())return st.el+tim(st.f*steps().length,0,.97)*20*D;
+ if(st.mode==='all'&&st.level===3)return st.el+(1-tim(st.f,0,.82))*41*D;
+ return st.el
+}
+function lockView(){st.el=viewElevation();lockedCamera=true}
 function calc(){
- let a=st.az,b=st.el+(opening()&&!lockedCamera?tim(st.f*steps().length,0,.97)*20*D:0);U=[Math.cos(a),Math.sin(a),0];V=[-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b)];N=cross(U,V);
+ let a=st.az,b=viewElevation();U=[Math.cos(a),Math.sin(a),0];V=[-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b)];N=cross(U,V);
  faces.length=lines.length=labels.length=0;build();
  let x0=1e7,x1=-1e7,y0=1e7,y1=-1e7;
  for(const [p] of faces)for(let i of p){
@@ -683,8 +740,31 @@ function annotate(){
  }
 }
 const range=$('[data-range]'),media=window.matchMedia('(prefers-reduced-motion: reduce)');
+const guide=$('#cooling-guide');
+let currentGuide='';
+function syncCooling(){
+ const key=st.cooling+st.n;
+ if(!guide||currentGuide===key)return;
+ currentGuide=key;
+ const count=perLayer();
+ setText('[data-pack-summary]',iceName()+' 위 '+count+'개 + 아래 '+count+'개');
+ setText('[data-pack-title]','장어 칸 위아래에 '+count+'개씩');
+ setText('[data-pack-why]',isStock()?'주문 제작 없이 한 규격으로 맞추는 안이에요. 양끝과 가운데에 턱을 둬 팩이 덜 움직여요.':'위아래에 같은 길이의 팩을 한 개씩 놓아요. 이 길이는 주문 제작 여부를 확인해야 해요.');
+ setText('[data-pack-gap]','장어 '+st.n+'팩 기준  ·  받침과 하부 팩 사이 약 '+gap()+' mm');
+ $('[data-cool-stock]').style.display=isStock()?'':'none';
+ $('[data-cool-long]').style.display=isStock()?'none':'';
+}
+function stepHint(i){
+ if(i===1)return isStock()?'두 팩 사이와 양끝에 고정턱이 있어요.':'장어 칸 길이에 맞춘 긴 팩이에요.';
+ if(i===2)return '구멍이 뚫린 단열판 위에 팩을 놓아요.';
+ if(i===5+st.n)return '받침 아래 여유는 약 '+gap()+' mm예요.';
+ if(i===6+st.n)return '위와 같은 규격의 팩을 '+perLayer()+'개 깔아요.';
+ if(i===7+st.n)return '흡수패드 아래에 방수 필름과 단열재가 있어요.';
+ return '상자를 눌러 다음 단계로'
+}
 function snapshot(){}
 function polish(){
+ syncCooling();
  const c=steps(),p=st.f*c.length,i=Math.round(p);
  const isOpen=opening(),canLight=(isOpen&&i===0)||(st.mode==='shell')||(st.mode==='all');
  host.classList.toggle('opening',isOpen);
@@ -701,16 +781,15 @@ function polish(){
   prev.disabled=i===0;next.disabled=i===c.length;
   if(!job&&(i===0||i===c.length))autoReverse=i===c.length;
   visible('[data-do="repack"]',!job&&!autoReverse&&i>0&&i<c.length);
-  setText('.unpacked span',job&&!job.manual?(job.to===0?'다시 담는 중':'자동 개봉 중'):i===c.length?'모두 꺼냈어요.':'상자를 눌러 다음 단계로');
+  setText('.unpacked span',job&&!job.manual&&job.to===0?'다시 담는 중':job&&!job.manual&&i>=3&&i<5+st.n?'자동 개봉 중':stepHint(i));
   setText('[data-do="next"]',c[i]||'개봉 완료');
   setText('[data-index]',Math.round(p)+' / '+c.length);
   const r=$('[data-scrub]');r.max=c.length;r.value=p;r.setAttribute('aria-valuetext',openTitle());r.style.setProperty('--fill',st.f*100+'%');
-  setText('[data-stat]',i===0?'아이스팩 상하 각 1개':i===1?'상부 아이스팩 1개':i===2?'타공판 + 냉매 틀':i===5+nDisplay()?'접이식 받침':i===6+nDisplay()?'하부 아이스팩 1개':'상하 보냉 구조');
+  setText('[data-stat]',i===0?iceName()+' 상하 각 '+perLayer()+'개':i===1?iceAt('상부'):i===2?'타공판 + 냉매 틀':i===5+st.n?'접이식 받침':i===6+st.n?iceAt('하부'):'상하 보냉 구조');
   setText('[data-seq]',job?'정지':autoReverse?'다시 담기':'자동 개봉');
   $('[data-do="sequence"]').setAttribute('aria-pressed',String(!!job));
  }
 }
-function nDisplay(){return st.n}
 function manualLight(){
  lamp=false;st.foil=true;st.light=+$('[data-light]').value;request()
 }
@@ -733,7 +812,7 @@ function stopMotion(){
 
 function defaultCamera(){
  st.zoom=1;st.dx=st.dy=0;lockedCamera=false;
- let v=opening()?[15,37]:st.mode==='shell'?[18,46]:st.mode==='all'&&st.level===5?[-74,14]:st.mode==='all'?(st.level===0?(st.f>.3?[13,18]:[23,29]):[14,55]):st.mode==='stand'?[16,41]:st.mode==='wall'?(st.wall==='four'?[15,49]:[26,34]):[33,39];
+ let v=opening()?[15,37]:st.mode==='shell'?[18,46]:st.mode==='all'&&st.level===5?[-74,14]:st.mode==='all'&&st.level===3?[13,16]:st.mode==='all'?(st.level===0?(st.f>.3?[13,18]:[23,29]):[14,55]):st.mode==='stand'?[16,41]:st.mode==='wall'?(st.wall==='four'?[15,49]:[26,34]):[33,39];
  st.az=D*v[0];st.el=D*v[1]
 }
 function request(){if(!dirty){dirty=true;requestAnimationFrame(clock)}}
@@ -763,11 +842,14 @@ function resize(){
 }
 function note(){
  let f=st.f,n=st.n,all=st.mode==='all',id;
- if(opening())return [openTitle(), '788 × 236 × 176 mm',''];
+ if(opening()){
+  const i=Math.round(st.f*steps().length);
+  return [openTitle(),i===1||i===6+n?iceName()+'  '+packSize()+' mm':'788 × 236 × 176 mm','']
+ }
  if(st.mode==='shell')return [st.casing==='upper'?'뚜껑':'하부 겉상자','788 × 236 × 88 mm','판 5장을 각각 재단해 맞붙여요. 판 사이 간격은 설명용이에요.'];
- if(all&&st.level===5)return ['장어 칸 단면','상단 여유 8 mm   ·   하단 여유 '+(72-17*n)+' mm','장어를 가로질러 자른 단면  ·  아이스팩 두께는 25 mm로 가정했어요.'];
+ if(all&&st.level===5)return ['장어 칸 단면','상단 여유 8 mm   ·   하단 여유 약 '+gap()+' mm','장어를 가로질러 자른 단면  ·  아이스팩 두께는 25 mm로 가정했어요.'];
  if(all){
-  return [['선물 상자','외경  788 × 236 × 176 mm','상부와 하부에 아이스팩을 하나씩 넣어요.'],['장어와 곁들임','진공팩  550 × 170 mm','장어는 왼쪽에 포개고, 곁들임은 오른쪽 두 칸에 담아요.'],['장어 받침','R'+n+'   ·   558 × 194 × '+(104-17*n)+' mm','받침 아래 아이스팩까지 남는 높이  '+(72-17*n)+' mm'],['바닥 아이스팩','동결 가정  520 × 150 × 25 mm','장어 칸에만 아이스팩과 흡수패드를 놓아요.'],['단열 몸통','내경  748 × 196 × 112 mm','네 벽과 바닥, 끼움 발이 있는 분리벽으로 구성돼요.']][st.level]
+  return [['선물 상자','외경  788 × 236 × 176 mm','장어 칸 위아래에 같은 아이스팩을 '+perLayer()+'개씩 넣어요.'],['장어와 곁들임','진공팩  550 × 170 mm','장어는 왼쪽에 포개고, 곁들임은 오른쪽 두 칸에 담아요.'],['장어 받침','R'+n+'   ·   558 × 194 × '+(104-17*n)+' mm','받침과 하부 아이스팩 사이 약 '+gap()+' mm  ·  동결 두께 25 mm 가정'],['바닥 구조',iceAt('하부')+'  ·  '+packSize()+' mm','위에서부터 아이스팩, 흡수패드, 방수 필름, 방습판, 스티로폼 15 mm, 겉상자 순서예요.'],['단열 몸통','내경  748 × 196 × 112 mm','네 벽과 바닥에 15 mm 스티로폼을 넣어요.']][st.level]
  }
  if(st.mode==='wall'){
   id=st.wall;let b=id==='four';let t=b?tim(f,0,.71):f;
@@ -803,7 +885,7 @@ function refresh(){
  }
  setText('[data-reinf]',st.mode==='stand'?'보강판·가이드':'지지대·고정 턱');
  if(!mini){
-  setText('[data-angle]',Math.round(((st.az/D)%360+360)%360)%360+'°   /   '+Math.round(st.el/D+(opening()&&!lockedCamera?20*tim(st.f*steps().length,0,.97):0))+'°');
+  setText('[data-angle]',Math.round(((st.az/D)%360+360)%360)%360+'°   /   '+Math.round(viewElevation()/D)+'°');
   setText('[data-mag]',Math.round(st.zoom*100)+'%');
   setText('[data-stat]',all?(st.level===5?'가로 단면':st.level===0?'상하판 88 + 88':st.level===1?'장어 '+n+'팩':st.level===2?'받침 높이 '+(104-17*n):st.level===3?'장어 칸 전용':'네 벽과 바닥'):st.mode==='wall'?'벽 두께 17':st.mode==='stand'?'장어 '+n+'팩용':st.tray);
   range.style.setProperty('--fill',percent+'%');polish();
@@ -815,7 +897,7 @@ function go(to,manual=true){
  request()
 }
 function change(k,v){
- if(k==='tone'||k==='foil'||k==='labels'){st[k]=v;if(k==='foil'&&!v)lamp=false;request();return}
+ if(k==='tone'||k==='foil'||k==='labels'||k==='cooling'){st[k]=v;if(k==='foil'&&!v)lamp=false;request();return}
  if(k==='n'&&opening()){
   const a=Math.round(st.f*steps().length),oldN=st.n;
   st.n=+v;st.f=(a>=5+oldN?a-oldN+st.n:Math.min(a,5+st.n))/steps().length;
@@ -826,7 +908,8 @@ function change(k,v){
  if(st[k]===v)return request();
  st[k]=v;
  if(k==='mode'||k==='casing'||k==='wall'||k==='level'||k==='tray'){
-  st.f=opening()?0:st.mode==='shell'?.48:st.mode==='all'?st.level?0:1:st.mode==='wall'?st.wall==='four'?.47:.54:st.mode==='stand'?.58:.46;
+  if(k==='mode'&&v==='all')st.level=0;
+  st.f=opening()?0:st.mode==='shell'?.48:st.mode==='all'?st.level&&st.level!==3?0:1:st.mode==='wall'?st.wall==='four'?.47:.54:st.mode==='stand'?.58:.46;
   defaultCamera()
  }
  request();snapshot()
@@ -839,6 +922,17 @@ function zoom(f,x=rectW/2,y=rectH/2){
  if(st.zoom<=1){st.dx=st.dy=0}
 }
 function action(act){
+ if(act==='cool-guide'){
+  stopMotion();syncCooling();if(!guide.open)guide.showModal();guide.scrollTop=0;return
+ }
+ if(act==='dismiss'){guide.close();return}
+ if(['see-top','see-bottom','see-stack'].includes(act)){
+  stopMotion();guide.close();autoReverse=false;
+  const floor=act==='see-stack';
+  st.mode=floor?'all':'unbox';st.level=floor?3:0;
+  st.f=floor?1:(act==='see-top'?1:6+st.n)/steps().length;
+  defaultCamera();request();canvas.focus({preventScroll:true});return
+ }
  if(act==='shine'){onLight();return}
  if(act==='repack'){autoReverse=true;go(0,false);return}
  if(act==='start'){job=null;st.f=0;autoReverse=false;defaultCamera();request();return}
@@ -856,10 +950,15 @@ function action(act){
  if(act==='save'){
   const c=document.createElement('canvas');c.width=canvas.width;c.height=canvas.height;let q=c.getContext('2d');
   q.fillStyle='#f3f2ee';q.fillRect(0,0,c.width,c.height);q.drawImage(canvas,0,0);q.drawImage(overlay,0,0);
-  let a=document.createElement('a');a.download='HAERIO_A42_'+st.tone+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
+  let a=document.createElement('a');a.download='HAERIO_A43_'+st.tone+'_'+st.cooling+'_'+st.mode+'_'+Math.round(st.f*100)+'.png';a.href=c.toDataURL('image/png');a.click()
  }
  request();snapshot()
 }
+if(guide)guide.addEventListener('click',e=>{
+ if(e.target!==guide)return;
+ const r=guide.getBoundingClientRect();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)guide.close()
+});
 host.addEventListener('click',event=>{
  let v=event.target.closest('button');if(!v)return;
  if(v.dataset.pick)change(v.dataset.pick,v.dataset.v);
@@ -884,7 +983,7 @@ canvas.onpointermove=e=>{
   zoom(distance(q,r)/Math.max(1,distance(p,r)),(r.x+q.x)/2,(r.y+q.y)/2);
   if(st.zoom>1){st.dx+=x*.5;st.dy+=y*.5}
  }else if(e.shiftKey||e.buttons===2){st.dx+=x;st.dy+=y}
- else{if(!lockedCamera&&opening()){st.el+=tim(st.f*steps().length,0,.97)*20*D;lockedCamera=true}st.az-=x*.009;st.el=cl(st.el+y*.009,-Q,Q)}
+ else{lockView();st.az-=x*.009;st.el=cl(st.el+y*.009,-Q,Q)}
  pointers.set(e.pointerId,q);request()
 };
 canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>{if(pointers.delete(e.pointerId)){
@@ -898,11 +997,17 @@ canvas.addEventListener('wheel',e=>{
  request();clearTimeout(later);later=setTimeout(snapshot,300)
 },{passive:false});
 host.addEventListener('keydown',e=>{
- if(e.target.matches('input,select,button'))return;
+ if(e.target.matches('input,select,button')||guide?.open)return;
+ if(e.key.startsWith('Arrow'))lockView();
  if(e.key==='ArrowLeft')st.az-=D*8;else if(e.key==='ArrowRight')st.az+=D*8;
  else if(e.key==='ArrowDown')st.el=cl(st.el-D*8,-Q,Q);else if(e.key==='ArrowUp')st.el=cl(st.el+D*8,-Q,Q);
  else if(e.key===' '||e.key==='Enter')action(opening()?'next':'play');else if(e.key==='Backspace'&&opening())action('prev');else if(e.key==='0')action('home');else return;
  e.preventDefault();request();snapshot()
 });
 new ResizeObserver(resize).observe(stage);resize();
+if(guide){
+ const followLink=()=>{if(location.hash==='#cooling')action('cool-guide')};
+ window.addEventListener('hashchange',followLink);
+ followLink()
+}
 }
